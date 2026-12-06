@@ -143,6 +143,34 @@ export const COMPONENT_CATALOG: readonly CatalogComponent[] = [
     typicalUse: 'Produces audible tones, beeps, and alarm sirens.',
     pins: ['POS (+)', 'NEG (-)'],
     lessonSlug: 'current-flow'
+  },
+  {
+    id: 'potentiometer-10k',
+    simType: 'potentiometer',
+    name: '10 kΩ Rotary Potentiometer',
+    symbol: 'POT',
+    category: 'Passive',
+    voltageRating: '24V DC / 0.2W',
+    keySpec: '0 Ω – 10 kΩ linear taper',
+    packageType: 'Panel-Mount Knob + 3 Lugs',
+    analogy: 'A smooth faucet dial that blends pressure anywhere from trickle to full flow.',
+    typicalUse: 'Continuously adjusts LED brightness, audio volume, or reference voltage.',
+    pins: ['CCW', 'Wiper', 'CW'],
+    lessonSlug: 'voltage-divider-dimmer'
+  },
+  {
+    id: 'transistor-npn',
+    simType: 'resistor',
+    name: 'NPN Transistor (2N2222)',
+    symbol: 'Q',
+    category: 'Switch',
+    voltageRating: '40V Vce / 600 mA',
+    keySpec: 'β (hFE) ≈ 100 – 300 gain',
+    packageType: 'TO-92 D-Profile Epoxy',
+    analogy: 'A heavy hydraulic valve opened effortlessly by a tiny control lever.',
+    typicalUse: 'Lets a tiny signal current switch or amplify a much larger load current.',
+    pins: ['Emitter (E)', 'Base (B)', 'Collector (C)'],
+    lessonSlug: 'transistor-switch'
   }
 ];
 

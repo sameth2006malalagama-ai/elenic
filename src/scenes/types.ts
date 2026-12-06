@@ -6,7 +6,8 @@ import type * as THREE from 'three';
 export interface SceneContext {
   scene: THREE.Scene;
   requestRender: () => void;
-  reducedMotion: boolean;
+  readonly reducedMotion: boolean;
+  readonly lowPowerMode: boolean;
 }
 
 export interface LessonSceneModule {

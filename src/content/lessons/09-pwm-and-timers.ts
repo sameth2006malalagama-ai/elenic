@@ -37,5 +37,5 @@ export const lesson09PwmTimers: LessonData = {
   },
   taskKey: 'lessons.pwmTimers.task',
   recapKey: 'lessons.pwmTimers.recap',
-  nextSlug: null
+  nextSlug: 'ldr-light-sensor'
 };

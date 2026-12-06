@@ -4,6 +4,7 @@ import type { I18nKey } from './en.ts';
 export const si: Partial<Record<I18nKey, string>> = {
   'app.name': 'Elenic',
   'app.tagline': 'අන්තර්ක්‍රියාකාරී 3D ඉලෙක්ට්‍රොනික වැඩබිම',
+  'app.footerCredit': 'Elenic — අන්තර්ක්‍රියාකාරී 3D ඉලෙක්ට්‍රොනික වැඩබිම',
   'nav.home': 'මුල් පිටුව',
   'nav.lessons': 'පාඩම්',
   'nav.components': 'උපාංග',
@@ -24,7 +25,7 @@ export const si: Partial<Record<I18nKey, string>> = {
 
   'sidebar.heading': 'පාඨමාලා පරිච්ඡේද',
   'sidebar.totalProgress': 'මුළු ප්‍රගතිය',
-  'sidebar.emptyChapter': 'ඉදිරි පියවරවලදී පාඩම් එකතු වේ',
+  'sidebar.emptyChapter': 'ළඟදීම පැමිණේ',
 
   'chapters.ch1.title': 'විදුලියේ මූලික කරුණු',
   'chapters.ch1.subtitle': 'වෝල්ටීයතාව, ධාරාව සහ ප්‍රතිරෝධය',

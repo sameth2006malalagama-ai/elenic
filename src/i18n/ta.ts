@@ -4,6 +4,7 @@ import type { I18nKey } from './en.ts';
 export const ta: Partial<Record<I18nKey, string>> = {
   'app.name': 'Elenic',
   'app.tagline': 'ஊடாடும் 3D மின்னணுவியல் பயிற்சி மேசை',
+  'app.footerCredit': 'Elenic — ஊடாடும் 3D மின்னணுவியல் பயிற்சி மேசை',
   'nav.home': 'முகப்பு',
   'nav.lessons': 'பாடங்கள்',
   'nav.components': 'உறுப்புகள்',
@@ -24,7 +25,7 @@ export const ta: Partial<Record<I18nKey, string>> = {
 
   'sidebar.heading': 'பாடத்திட்ட அத்தியாயங்கள்',
   'sidebar.totalProgress': 'மொத்த முன்னேற்றம்',
-  'sidebar.emptyChapter': 'அடுத்த படிகளில் பாடங்கள் சேர்க்கப்படும்',
+  'sidebar.emptyChapter': 'விரைவில் வருகிறது',
 
   'chapters.ch1.title': 'மின்சாரத்தின் அடிப்படைகள்',
   'chapters.ch1.subtitle': 'மின்னழுத்தம், மின்னோட்டம் & மின்தடை',

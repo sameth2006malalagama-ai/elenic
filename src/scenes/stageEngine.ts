@@ -9,6 +9,14 @@
 import * as THREE from 'three';
 import type { LessonSceneModule } from './types.ts';
 
+export interface StageCallout {
+  title: string;
+  detail: string;
+  x: number;
+  y: number;
+  pinned: boolean;
+}
+
 export interface StageEngineOptions {
   container: HTMLElement;
   reducedMotion: boolean;
@@ -20,6 +28,7 @@ export interface StageEngineOptions {
   onWireClick?: (wireId: string) => void;
   onPartClick?: (partId: string) => void;
   onFootprintClick?: (footprintPartId: string) => void;
+  onCalloutChange?: (callout: StageCallout | null) => void;
 }
 
 export class StageEngine {
@@ -30,8 +39,13 @@ export class StageEngine {
   private onWireClickCb?: (wireId: string) => void;
   private onPartClickCb?: (partId: string) => void;
   private onFootprintClickCb?: (footprintPartId: string) => void;
+  private onCalloutChangeCb?: (callout: StageCallout | null) => void;
+  private hoveredCalloutObj: THREE.Object3D | null = null;
+  private pinnedCalloutObj: THREE.Object3D | null = null;
+  private lastHoverRaycast = 0;
   private renderer: THREE.WebGLRenderer | null = null;
   private scene: THREE.Scene | null = null;
+  private envRenderTarget: THREE.WebGLRenderTarget | null = null;
   private camera: THREE.PerspectiveCamera | null = null;
   private raycaster = new THREE.Raycaster();
   private pointerDownPos = { x: 0, y: 0 };
@@ -47,17 +61,19 @@ export class StageEngine {
   private dirty = true;
   private disposed = false;
 
-  // Damped spherical camera state
-  private target = new THREE.Vector3(0, 0.7, 0);
-  private desiredTarget = new THREE.Vector3(0, 0.7, 0);
-  private spherical = { radius: 13.5, theta: 0.0, phi: 0.92 };
-  private desiredSpherical = { radius: 13.5, theta: 0.0, phi: 0.92 };
+  // Damped spherical camera state (framed closely so procedural parts fill the stage)
+  private target = new THREE.Vector3(0, 0.9, 0);
+  private desiredTarget = new THREE.Vector3(0, 0.9, 0);
+  private spherical = { radius: 8.6, theta: 0.0, phi: 0.86 };
+  private desiredSpherical = { radius: 8.6, theta: 0.0, phi: 0.86 };
 
   private keys = new Set<string>();
   private dragging = false;
   private dragButton = 0;
   private lastPointer = { x: 0, y: 0 };
   private pinchDist: number | null = null;
+  private resizeObserver: ResizeObserver | null = null;
+  private viewOffset = { x: 0, y: 0 }; // Normalized viewport shift (-0.5..0.5) so model stays centered in visible area
 
   constructor(opts: StageEngineOptions) {
     this.container = opts.container;
@@ -69,6 +85,7 @@ export class StageEngine {
     this.onWireClickCb = opts.onWireClick;
     this.onPartClickCb = opts.onPartClick;
     this.onFootprintClickCb = opts.onFootprintClick;
+    this.onCalloutChangeCb = opts.onCalloutChange;
 
     if (!this.checkWebGL()) {
       opts.onWebGLUnavailable();
@@ -106,6 +123,11 @@ export class StageEngine {
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !this.lowPowerMode;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+
+    // Lightweight procedural studio softbox environment so metallic leads, brass, steel & glossy domes gleam
+    this.initStudioEnvironment();
 
     this.container.innerHTML = '';
     this.container.appendChild(this.renderer.domElement);
@@ -133,6 +155,44 @@ export class StageEngine {
     this.scene.add(this.fillLight);
   }
 
+  private initStudioEnvironment(): void {
+    if (!this.renderer || !this.scene) return;
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0xf6efe4);
+
+      const panelGeo = new THREE.PlaneGeometry(10, 10);
+      const topMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+      const warmMat = new THREE.MeshBasicMaterial({ color: 0xffe8cc, side: THREE.DoubleSide });
+      const coolMat = new THREE.MeshBasicMaterial({ color: 0xdfe8f6, side: THREE.DoubleSide });
+
+      const topPanel = new THREE.Mesh(panelGeo, topMat);
+      topPanel.position.set(0, 8, 0);
+      topPanel.rotation.x = Math.PI / 2;
+
+      const leftPanel = new THREE.Mesh(panelGeo, warmMat);
+      leftPanel.position.set(-9, 4, 4);
+      leftPanel.lookAt(0, 0, 0);
+
+      const rightPanel = new THREE.Mesh(panelGeo, coolMat);
+      rightPanel.position.set(9, 4, -3);
+      rightPanel.lookAt(0, 0, 0);
+
+      envScene.add(topPanel, leftPanel, rightPanel);
+      this.envRenderTarget = pmrem.fromScene(envScene, 0.04);
+      this.scene.environment = this.envRenderTarget.texture;
+
+      panelGeo.dispose();
+      topMat.dispose();
+      warmMat.dispose();
+      coolMat.dispose();
+      pmrem.dispose();
+    } catch {
+      // Ignore if WebGL PMREM is unsupported on a legacy GPU
+    }
+  }
+
   public loadScene(module: LessonSceneModule): void {
     if (!this.scene) return;
     // Rule 4: Dispose previous lesson scene cleanly on lesson change
@@ -140,11 +200,20 @@ export class StageEngine {
       this.activeModule.dispose();
       this.activeModule = null;
     }
+    this.hoveredCalloutObj = null;
+    this.pinnedCalloutObj = null;
+    this.onCalloutChangeCb?.(null);
+    const engine = this;
     this.activeModule = module;
     this.activeModule.init({
       scene: this.scene,
       requestRender: () => this.requestRender(),
-      reducedMotion: this.reducedMotion
+      get reducedMotion() {
+        return engine.reducedMotion;
+      },
+      get lowPowerMode() {
+        return engine.lowPowerMode;
+      }
     });
     this.resetCamera();
     this.requestRender();
@@ -173,8 +242,8 @@ export class StageEngine {
   }
 
   public resetCamera(): void {
-    this.desiredTarget.set(0, 0.7, 0);
-    this.desiredSpherical = { radius: 13.5, theta: 0.0, phi: 0.92 };
+    this.desiredTarget.set(0, 0.9, 0);
+    this.desiredSpherical = { radius: 8.6, theta: 0.0, phi: 0.86 };
     this.requestRender();
   }
 
@@ -193,6 +262,32 @@ export class StageEngine {
     this.requestRender();
   }
 
+  /**
+   * Offsets the projection frustum so the 3D model stays centered in the unobstructed region
+   * (e.g., above a mobile bottom sheet, or centered after desktop dock resize).
+   */
+  public setViewOffset(normX: number, normY: number): void {
+    this.viewOffset = { x: normX, y: normY };
+    this.applyCameraViewOffset();
+    this.requestRender();
+  }
+
+  private applyCameraViewOffset(): void {
+    if (!this.camera || !this.renderer) return;
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    if (Math.abs(this.viewOffset.x) < 0.001 && Math.abs(this.viewOffset.y) < 0.001) {
+      this.camera.clearViewOffset();
+    } else {
+      this.camera.setViewOffset(w, h, this.viewOffset.x * w, this.viewOffset.y * h, w, h);
+    }
+    this.camera.updateProjectionMatrix();
+  }
+
+  public forceResize(): void {
+    this.onResize();
+  }
+
   private tick = (now: number): void => {
     this.rafId = null;
     if (this.disposed || this.contextLost || document.hidden || !this.renderer || !this.scene || !this.camera) return;
@@ -206,6 +301,9 @@ export class StageEngine {
     if (this.dirty || cameraMoved || sceneAnimating) {
       this.renderer.render(this.scene, this.camera);
       this.dirty = false;
+      if (this.pinnedCalloutObj || this.hoveredCalloutObj) {
+        this.emitActiveCallout();
+      }
     }
 
     // Render-on-demand: only schedule next animation frame if something is still moving
@@ -240,10 +338,10 @@ export class StageEngine {
       if (this.keys.has('q')) this.desiredSpherical.theta -= rot;
       if (this.keys.has('e')) this.desiredSpherical.theta += rot;
       if (this.keys.has('=') || this.keys.has('+')) {
-        this.desiredSpherical.radius = Math.max(6.5, this.desiredSpherical.radius - 7 * dt);
+        this.desiredSpherical.radius = Math.max(4.8, this.desiredSpherical.radius - 7 * dt);
       }
       if (this.keys.has('-')) {
-        this.desiredSpherical.radius = Math.min(22, this.desiredSpherical.radius + 7 * dt);
+        this.desiredSpherical.radius = Math.min(18, this.desiredSpherical.radius + 7 * dt);
       }
       this.clampTarget();
     }
@@ -285,11 +383,11 @@ export class StageEngine {
 
   private onResize = (): void => {
     if (!this.renderer || !this.camera) return;
-    const w = this.container.clientWidth || window.innerWidth;
-    const h = this.container.clientHeight || window.innerHeight;
+    const w = Math.max(1, this.container.clientWidth || window.innerWidth);
+    const h = Math.max(1, this.container.clientHeight || window.innerHeight);
     this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.applyCameraViewOffset();
     this.requestRender();
   };
 
@@ -311,8 +409,87 @@ export class StageEngine {
     this.lastPointer = { x: e.clientX, y: e.clientY };
   };
 
+  private findCalloutObjectAt(clientX: number, clientY: number): THREE.Object3D | null {
+    if (!this.renderer || !this.camera || !this.scene) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) {
+      return null;
+    }
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1
+    );
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hits = this.raycaster.intersectObjects(this.scene.children, true);
+    for (const hit of hits) {
+      let obj: THREE.Object3D | null = hit.object;
+      while (obj) {
+        if (obj.visible && obj.userData?.callout?.title) {
+          return obj;
+        }
+        obj = obj.parent;
+      }
+    }
+    return null;
+  }
+
+  private emitActiveCallout(): void {
+    if (!this.onCalloutChangeCb) return;
+    const activeObj = this.pinnedCalloutObj ?? this.hoveredCalloutObj;
+    if (!activeObj || !activeObj.visible || !this.camera || !this.renderer) {
+      this.onCalloutChangeCb(null);
+      return;
+    }
+    const meta = activeObj.userData?.callout as { title: string; detail?: string } | undefined;
+    if (!meta?.title) {
+      this.onCalloutChangeCb(null);
+      return;
+    }
+    const box = new THREE.Box3().setFromObject(activeObj);
+    const anchor = new THREE.Vector3();
+    box.getCenter(anchor);
+    anchor.y = box.max.y + 0.22;
+    anchor.project(this.camera);
+
+    if (anchor.z > 1) {
+      this.onCalloutChangeCb(null);
+      return;
+    }
+
+    const w = this.renderer.domElement.clientWidth || this.container.clientWidth || 1;
+    const h = this.renderer.domElement.clientHeight || this.container.clientHeight || 1;
+    const x = (anchor.x * 0.5 + 0.5) * w;
+    const y = (-anchor.y * 0.5 + 0.5) * h;
+
+    this.onCalloutChangeCb({
+      title: meta.title,
+      detail: meta.detail ?? '',
+      x,
+      y,
+      pinned: Boolean(this.pinnedCalloutObj)
+    });
+  }
+
+  private onPointerLeave = (): void => {
+    this.hoveredCalloutObj = null;
+    if (this.renderer) this.renderer.domElement.style.cursor = 'grab';
+    this.emitActiveCallout();
+  };
+
   private onPointerMove = (e: PointerEvent): void => {
-    if (!this.dragging) return;
+    if (!this.dragging) {
+      if (e.pointerType === 'mouse' && this.renderer) {
+        const now = performance.now();
+        if (now - this.lastHoverRaycast > 40) {
+          this.lastHoverRaycast = now;
+          const hit = this.findCalloutObjectAt(e.clientX, e.clientY);
+          this.hoveredCalloutObj = hit;
+          this.renderer.domElement.style.cursor = hit ? 'pointer' : 'grab';
+          this.emitActiveCallout();
+        }
+      }
+      return;
+    }
     const dx = e.clientX - this.lastPointer.x;
     const dy = e.clientY - this.lastPointer.y;
     this.lastPointer = { x: e.clientX, y: e.clientY };
@@ -367,34 +544,42 @@ export class StageEngine {
       );
       this.raycaster.setFromCamera(ndc, this.camera);
       const hits = this.raycaster.intersectObjects(this.scene.children, true);
+      let tappedCallout: THREE.Object3D | null = null;
+      let dispatchedAction = false;
       for (const hit of hits) {
         let obj: THREE.Object3D | null = hit.object;
         while (obj) {
-          if (typeof obj.userData?.footprintPartId === 'string') {
-            this.onFootprintClickCb?.(obj.userData.footprintPartId);
-            return;
+          if (!tappedCallout && obj.visible && obj.userData?.callout?.title) {
+            tappedCallout = obj;
           }
-          if (typeof obj.userData?.pinRef === 'string') {
-            this.onPinClickCb?.(obj.userData.pinRef);
-            return;
-          }
-          if (typeof obj.userData?.wireId === 'string') {
-            this.onWireClickCb?.(obj.userData.wireId);
-            return;
-          }
-          if (typeof obj.userData?.partId === 'string') {
-            this.onPartClickCb?.(obj.userData.partId);
-            return;
+          if (!dispatchedAction) {
+            if (typeof obj.userData?.footprintPartId === 'string') {
+              this.onFootprintClickCb?.(obj.userData.footprintPartId);
+              dispatchedAction = true;
+            } else if (typeof obj.userData?.pinRef === 'string') {
+              this.onPinClickCb?.(obj.userData.pinRef);
+              dispatchedAction = true;
+            } else if (typeof obj.userData?.wireId === 'string') {
+              this.onWireClickCb?.(obj.userData.wireId);
+              dispatchedAction = true;
+            } else if (typeof obj.userData?.partId === 'string') {
+              this.onPartClickCb?.(obj.userData.partId);
+              dispatchedAction = true;
+            }
           }
           obj = obj.parent;
         }
+        if (dispatchedAction && tappedCallout) break;
       }
+
+      this.pinnedCalloutObj = tappedCallout === this.pinnedCalloutObj ? null : tappedCallout;
+      this.emitActiveCallout();
     }
   };
 
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault();
-    this.desiredSpherical.radius = Math.max(6.5, Math.min(22, this.desiredSpherical.radius + e.deltaY * 0.01));
+    this.desiredSpherical.radius = Math.max(4.8, Math.min(18, this.desiredSpherical.radius + e.deltaY * 0.01));
     this.requestRender();
   };
 
@@ -415,7 +600,7 @@ export class StageEngine {
       );
       const delta = this.pinchDist - dist;
       this.pinchDist = dist;
-      this.desiredSpherical.radius = Math.max(6.5, Math.min(22, this.desiredSpherical.radius + delta * 0.03));
+      this.desiredSpherical.radius = Math.max(4.8, Math.min(18, this.desiredSpherical.radius + delta * 0.03));
       this.requestRender();
     }
   };
@@ -467,6 +652,7 @@ export class StageEngine {
     dom.addEventListener('webglcontextlost', this.onContextLost, false);
     dom.addEventListener('webglcontextrestored', this.onContextRestored, false);
     dom.addEventListener('pointerdown', this.onPointerDown);
+    dom.addEventListener('pointerleave', this.onPointerLeave);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
     dom.addEventListener('wheel', this.onWheel, { passive: false });
@@ -475,10 +661,17 @@ export class StageEngine {
     dom.addEventListener('touchmove', this.onTouchMove, { passive: true });
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.onResize());
+      this.resizeObserver.observe(this.container);
+    }
   }
 
   public dispose(): void {
     this.disposed = true;
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     this.activeModule?.dispose();
     this.activeModule = null;
@@ -495,12 +688,15 @@ export class StageEngine {
       dom.removeEventListener('webglcontextlost', this.onContextLost);
       dom.removeEventListener('webglcontextrestored', this.onContextRestored);
       dom.removeEventListener('pointerdown', this.onPointerDown);
+      dom.removeEventListener('pointerleave', this.onPointerLeave);
       dom.removeEventListener('wheel', this.onWheel);
       dom.removeEventListener('contextmenu', this.onContextMenu);
       dom.removeEventListener('touchstart', this.onTouchStart);
       dom.removeEventListener('touchmove', this.onTouchMove);
     }
 
+    this.envRenderTarget?.dispose();
+    this.envRenderTarget = null;
     this.renderer?.dispose();
     this.renderer = null;
   }

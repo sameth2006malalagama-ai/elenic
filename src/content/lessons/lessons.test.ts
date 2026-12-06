@@ -22,16 +22,18 @@ function makeParams(overrides: Partial<LessonParamsState> = {}): LessonParamsSta
   };
 }
 
-describe('Chapters 1–3 Lessons (1–9) Registry, Auto-Checks & Fault Moments', () => {
-  it('loads all 9 lessons across Chapters 1, 2, and 3 in strict order', () => {
-    expect(LESSONS).toHaveLength(9);
+describe('Chapters 1–4 Lessons (1–17) Registry, Auto-Checks & Fault Moments', () => {
+  it('loads all 17 lessons across Chapters 1–4 in strict order', () => {
+    expect(LESSONS).toHaveLength(17);
     expect(getLessonsByChapter('ch1')).toHaveLength(3);
     expect(getLessonsByChapter('ch2')).toHaveLength(3);
     expect(getLessonsByChapter('ch3')).toHaveLength(3);
+    expect(getLessonsByChapter('ch4')).toHaveLength(8);
     expect(LESSONS[0].nextSlug).toBe('current-flow');
     expect(LESSONS[2].nextSlug).toBe('protecting-the-led');
     expect(LESSONS[5].nextSlug).toBe('transistor-switch');
-    expect(LESSONS[8].nextSlug).toBeNull();
+    expect(LESSONS[8].nextSlug).toBe('ldr-light-sensor');
+    expect(LESSONS[16].nextSlug).toBeNull();
   });
 
   it('Chapter 1 Lessons 1–3 auto-check accurately (including Lesson 3 overload fault)', () => {
@@ -85,5 +87,42 @@ describe('Chapters 1–3 Lessons (1–9) Registry, Auto-Checks & Fault Moments',
     const l9 = getLessonBySlug('pwm-and-timers')!;
     const p9 = makeParams({ dutyCyclePct: 85 });
     expect(l9.checkTask(p9, stepSimulation(l9.buildNetlist(p9), createSimulationState()))).toBe(true);
+  });
+
+  it('Chapter 4 Lessons 10–17 auto-check accurately (including Lesson 14 fuse-blow fault & Lesson 17 capstone)', () => {
+    const l10 = getLessonBySlug('ldr-light-sensor')!;
+    const p10 = makeParams({ lightPct: 85 });
+    expect(l10.checkTask(p10, stepSimulation(l10.buildNetlist(p10), createSimulationState()))).toBe(true);
+
+    const l11 = getLessonBySlug('dc-motor-speed')!;
+    const p11 = makeParams({ voltageV: 8.5, switchClosed: true });
+    expect(l11.checkTask(p11, stepSimulation(l11.buildNetlist(p11), createSimulationState()))).toBe(true);
+
+    const l12 = getLessonBySlug('motor-polarity-reverse')!;
+    const p12 = makeParams({ reversePolarity: true, voltageV: 6.5 });
+    expect(l12.checkTask(p12, stepSimulation(l12.buildNetlist(p12), createSimulationState()))).toBe(true);
+
+    const l13 = getLessonBySlug('piezo-buzzer-tones')!;
+    const p13 = makeParams({ switchClosed: true, voltageV: 6.0 });
+    expect(l13.checkTask(p13, stepSimulation(l13.buildNetlist(p13), createSimulationState()))).toBe(true);
+
+    const l14 = getLessonBySlug('motor-overload-fuse')!;
+    const p14Bad = makeParams({ resistanceOhms: 80 });
+    const sim14Bad = stepSimulation(l14.buildNetlist(p14Bad), createSimulationState());
+    expect(sim14Bad.components['f1'].visualEffect).toBe('fuse_blow');
+    const p14Safe = makeParams({ resistanceOhms: 280, triggeredFault: true });
+    expect(l14.checkTask(p14Safe, stepSimulation(l14.buildNetlist(p14Safe), createSimulationState()))).toBe(true);
+
+    const l15 = getLessonBySlug('dark-activated-nightlight')!;
+    const p15 = makeParams({ lightPct: 15 });
+    expect(l15.checkTask(p15, stepSimulation(l15.buildNetlist(p15), createSimulationState()))).toBe(true);
+
+    const l16 = getLessonBySlug('ultrasonic-distance-alert')!;
+    const p16 = makeParams({ distanceCm: 20 });
+    expect(l16.checkTask(p16, stepSimulation(l16.buildNetlist(p16), createSimulationState()))).toBe(true);
+
+    const l17 = getLessonBySlug('smart-sensor-gate')!;
+    const p17 = makeParams({ switchClosed: true, servoAngle: 110 });
+    expect(l17.checkTask(p17, stepSimulation(l17.buildNetlist(p17), createSimulationState()))).toBe(true);
   });
 });

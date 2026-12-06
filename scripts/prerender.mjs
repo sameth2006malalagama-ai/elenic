@@ -90,6 +90,62 @@ const ROUTES = [
     body: 'Digital chips only know FULL ON or FULL OFF—so they blink rapidly and vary the ON-time percentage (Duty Cycle) to control average power.'
   },
   {
+    slug: 'ldr-light-sensor',
+    title: 'Light Sensor: The Photoresistor (LDR) — Elenic 3D',
+    description: 'Discover how a photoresistor changes resistance with ambient light to control LED current.',
+    heading: '10. Light Sensor: The Photoresistor (LDR)',
+    body: 'Shining light on an LDR lowers its resistance and opens the path for current to flow.'
+  },
+  {
+    slug: 'dc-motor-speed',
+    title: 'Motion: Spinning a Brushed DC Motor — Elenic 3D',
+    description: 'Control the speed of a 3D brushed DC hobby motor by adjusting supply voltage.',
+    heading: '11. Motion: Spinning a Brushed DC Motor',
+    body: 'Higher supply voltage pushes more current through motor coils, spinning the fan rotor proportionally faster.'
+  },
+  {
+    slug: 'motor-polarity-reverse',
+    title: 'Reversing Direction: Motor Polarity — Elenic 3D',
+    description: 'Swap positive and negative polarity to reverse a DC motor’s spin direction.',
+    heading: '12. Reversing Direction: Motor Polarity',
+    body: 'Reversing current direction flips the magnetic force inside a DC motor so the shaft spins backward.'
+  },
+  {
+    slug: 'piezo-buzzer-tones',
+    title: 'Sound: The Piezo Acoustic Buzzer — Elenic 3D',
+    description: 'Power a 3D piezo acoustic buzzer and learn how electrical pulses create sound waves.',
+    heading: '13. Sound: The Piezo Acoustic Buzzer',
+    body: 'Piezoelectric crystals flex rapidly when energized, tapping the air to emit clear tones and alerts.'
+  },
+  {
+    slug: 'motor-overload-fuse',
+    title: 'Overload Safety: Blowing a Glass Fuse — Elenic 3D',
+    description: 'Test a fast-blow glass safety fuse during an over-current fault and learn how fuses protect circuits.',
+    heading: '14. Overload Safety: Blowing a Glass Fuse',
+    body: 'A sacrificial glass fuse melts open when current exceeds its rating, protecting batteries and motors from damage.'
+  },
+  {
+    slug: 'dark-activated-nightlight',
+    title: 'Automatic Night-Light (Dark Sensor) — Elenic 3D',
+    description: 'Pair an LDR with an NPN transistor to switch a warm night-light LED on automatically in the dark.',
+    heading: '15. Automatic Night-Light (Dark Sensor)',
+    body: 'As ambient light falls, the LDR divider drives the transistor ON to illuminate the warm night-light automatically.'
+  },
+  {
+    slug: 'ultrasonic-distance-alert',
+    title: 'Proximity Sensing: Ultrasonic Alert — Elenic 3D',
+    description: 'Move an obstacle toward an ultrasonic sensor to trigger an automatic proximity LED and buzzer alert.',
+    heading: '16. Proximity Sensing: Ultrasonic Alert',
+    body: 'Ultrasonic sensors measure sound echo timing to detect nearby obstacles and activate warning indicators.'
+  },
+  {
+    slug: 'smart-sensor-gate',
+    title: 'Ch 4 Capstone: Smart Servo Barrier Gate — Elenic 3D',
+    description: 'Operate an interactive 3D servo barrier gate with precision angle control and status lighting.',
+    heading: '17. Ch 4 Capstone: Smart Servo Barrier Gate',
+    body: 'Combine power switches, status LEDs, and a geared servo actuator to swing a barrier gate cleanly to exact angles.'
+  },
+  {
     slug: 'sandbox',
     title: 'Free Build 3D Workbench & Code Editor — Elenic',
     description: 'Wire custom circuits, test starter templates, share circuits via compressed URL, and run sandboxed Web Worker code.',

@@ -7,10 +7,18 @@ import type { LessonSceneModule, SceneContext } from './types.ts';
 import { createWorkbenchBase, getSharedGeometry, getSharedMaterial } from './sharedAssets.ts';
 import {
   createBatteryMesh,
+  createBuzzerMesh,
+  createCapacitorMesh,
   createCurveWire,
+  createDcMotorMesh,
+  createFuseMesh,
+  createLdrMesh,
   createLedMesh,
+  createPotentiometerMesh,
   createResistorMesh,
   createSwitchMesh,
+  type CapacitorVisual,
+  type FuseVisual,
   type LedVisual,
   type ResistorVisual,
   type SwitchVisual,
@@ -41,9 +49,15 @@ export class BuildWorkbenchScene implements LessonSceneModule {
   private ledVisuals = new Map<string, LedVisual>();
   private resVisuals = new Map<string, ResistorVisual>();
   private swVisuals = new Map<string, SwitchVisual>();
-  private motorRotors = new Map<string, { rotor: THREE.Group; rpm: number }>();
+  private capVisuals = new Map<string, CapacitorVisual>();
+  private fuseVisuals = new Map<string, FuseVisual>();
+  private motorRotors = new Map<string, { group: THREE.Group; rotor: THREE.Group; rpm: number }>();
   private wireVisuals: WireVisual[] = [];
   private ownedMaterials: THREE.Material[] = [];
+  private electronMesh: THREE.InstancedMesh | null = null;
+  private readonly maxElectrons = 32;
+  private electronPhase = 0;
+  private currentMa = 0;
 
   private selectedPinRef: string | null = null;
 
@@ -56,6 +70,14 @@ export class BuildWorkbenchScene implements LessonSceneModule {
     this.partsRoot = new THREE.Group();
     this.wiresRoot = new THREE.Group();
     this.root.add(this.partsRoot, this.wiresRoot);
+
+    // Instanced current particles flowing along user-placed jumper wires
+    const eGeo = getSharedGeometry('electron-sphere', () => new THREE.SphereGeometry(0.14, 10, 10));
+    const eMat = getSharedMaterial('electron-mat', () => new THREE.MeshBasicMaterial({ color: 0xffbe0b }));
+    this.electronMesh = new THREE.InstancedMesh(eGeo, eMat, this.maxElectrons);
+    this.electronMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.root.add(this.electronMesh);
+    this.updateElectronPositions();
 
     ctx.scene.add(this.root);
     ctx.requestRender();
@@ -88,15 +110,21 @@ export class BuildWorkbenchScene implements LessonSceneModule {
     this.wiresRoot?.clear();
     this.ledVisuals.forEach((v) => v.dispose());
     this.resVisuals.forEach((v) => v.dispose());
+    this.capVisuals.forEach((v) => v.dispose());
+    this.fuseVisuals.forEach((v) => v.dispose());
     this.wireVisuals.forEach((w) => w.dispose());
     this.ownedMaterials.forEach((m) => m.dispose());
     this.pinMeshes.clear();
     this.ledVisuals.clear();
     this.resVisuals.clear();
     this.swVisuals.clear();
+    this.capVisuals.clear();
+    this.fuseVisuals.clear();
     this.motorRotors.clear();
     this.wireVisuals = [];
     this.ownedMaterials = [];
+    this.currentMa = 0;
+    this.updateElectronPositions();
   }
 
   private rebuildNetlist(netlist: CircuitNetlist): void {
@@ -109,8 +137,8 @@ export class BuildWorkbenchScene implements LessonSceneModule {
     comps.forEach((comp, idx) => {
       const row = Math.floor(idx / cols);
       const col = idx % cols;
-      const x = (col - (cols - 1) / 2) * 3.8;
-      const z = comps.length <= cols ? 0 : row === 0 ? -1.9 : 1.9;
+      const x = (col - (cols - 1) / 2) * 3.1;
+      const z = comps.length <= cols ? 0 : row === 0 ? -1.55 : 1.55;
       this.mountComponent(comp, x, z);
     });
 
@@ -138,6 +166,7 @@ export class BuildWorkbenchScene implements LessonSceneModule {
     if (!this.partsRoot) return;
     const holder = new THREE.Group();
     holder.position.set(x, 0.1, z);
+    holder.scale.setScalar(1.12);
 
     if (comp.type === 'battery') {
       holder.add(createBatteryMesh());
@@ -163,46 +192,42 @@ export class BuildWorkbenchScene implements LessonSceneModule {
       this.addPin(holder, `${comp.id}:in`, 'neutral', new THREE.Vector3(-1.2, 0.22, 0));
       this.addPin(holder, `${comp.id}:out`, 'neutral', new THREE.Vector3(1.2, 0.22, 0));
     } else if (comp.type === 'motor') {
-      const body = new THREE.Mesh(
-        getSharedGeometry('b-mot-body', () => new THREE.CylinderGeometry(0.78, 0.78, 1.7, 20)),
-        getSharedMaterial('b-mot-steel', () => new THREE.MeshStandardMaterial({ color: 0x6c757d, metalness: 0.6, roughness: 0.35 }))
-      );
-      body.position.y = 0.95;
-      body.castShadow = true;
-      const rotor = new THREE.Group();
-      rotor.position.y = 1.95;
-      const bladeGeo = getSharedGeometry('b-mot-blade', () => new THREE.BoxGeometry(1.3, 0.08, 0.3));
-      const bladeMat = getSharedMaterial('b-mot-blade-mat', () => new THREE.MeshStandardMaterial({ color: 0x3d70b2, roughness: 0.3 }));
-      for (let i = 0; i < 3; i++) {
-        const piv = new THREE.Group();
-        piv.rotation.y = (i * Math.PI * 2) / 3;
-        const b = new THREE.Mesh(bladeGeo, bladeMat);
-        b.position.x = 0.65;
-        piv.add(b);
-        rotor.add(piv);
-      }
-      holder.add(body, rotor);
-      this.motorRotors.set(comp.id, { rotor, rpm: 0 });
-      this.addPin(holder, `${comp.id}:pos`, 'pos', new THREE.Vector3(-1.05, 0.22, 0));
-      this.addPin(holder, `${comp.id}:neg`, 'neg', new THREE.Vector3(1.05, 0.22, 0));
+      const mv = createDcMotorMesh();
+      holder.add(mv.group);
+      this.motorRotors.set(comp.id, { group: mv.group, rotor: mv.rotor, rpm: 0 });
+      this.addPin(holder, `${comp.id}:pos`, 'pos', new THREE.Vector3(-1.15, 0.22, 0));
+      this.addPin(holder, `${comp.id}:neg`, 'neg', new THREE.Vector3(1.15, 0.22, 0));
     } else if (comp.type === 'fuse') {
-      const glass = new THREE.Mesh(
-        getSharedGeometry('b-fuse-glass', () => new THREE.CylinderGeometry(0.28, 0.28, 1.5, 16)),
-        getSharedMaterial('b-fuse-mat', () => new THREE.MeshStandardMaterial({ color: 0xe9ecef, transparent: true, opacity: 0.75 }))
-      );
-      glass.rotation.z = Math.PI / 2;
-      glass.position.y = 0.65;
-      holder.add(glass);
-      this.addPin(holder, `${comp.id}:a`, 'neutral', new THREE.Vector3(-1.05, 0.22, 0));
-      this.addPin(holder, `${comp.id}:b`, 'neutral', new THREE.Vector3(1.05, 0.22, 0));
+      const fv = createFuseMesh();
+      this.fuseVisuals.set(comp.id, fv);
+      holder.add(fv.group);
+      this.addPin(holder, `${comp.id}:a`, 'neutral', new THREE.Vector3(-1.25, 0.22, 0));
+      this.addPin(holder, `${comp.id}:b`, 'neutral', new THREE.Vector3(1.25, 0.22, 0));
+    } else if (comp.type === 'capacitor') {
+      const cv = createCapacitorMesh(true);
+      this.capVisuals.set(comp.id, cv);
+      holder.add(cv.group);
+      this.addPin(holder, `${comp.id}:pos`, 'pos', new THREE.Vector3(-0.75, 0.22, 0));
+      this.addPin(holder, `${comp.id}:neg`, 'neg', new THREE.Vector3(0.75, 0.22, 0));
+    } else if (comp.type === 'buzzer') {
+      holder.add(createBuzzerMesh());
+      this.addPin(holder, `${comp.id}:pos`, 'pos', new THREE.Vector3(-0.95, 0.22, 0));
+      this.addPin(holder, `${comp.id}:neg`, 'neg', new THREE.Vector3(0.95, 0.22, 0));
+    } else if (comp.type === 'ldr') {
+      holder.add(createLdrMesh());
+      this.addPin(holder, `${comp.id}:a`, 'neutral', new THREE.Vector3(-0.85, 0.22, 0));
+      this.addPin(holder, `${comp.id}:b`, 'neutral', new THREE.Vector3(0.85, 0.22, 0));
+    } else if (comp.type === 'potentiometer') {
+      const pv = createPotentiometerMesh();
+      holder.add(pv.group);
+      const p0 = comp.pins[0] ?? 'a';
+      const p1 = comp.pins[1] ?? 'b';
+      this.addPin(holder, `${comp.id}:${p0}`, 'neutral', new THREE.Vector3(-1.05, 0.22, 0.45));
+      this.addPin(holder, `${comp.id}:${p1}`, 'neutral', new THREE.Vector3(1.05, 0.22, 0.45));
     } else {
-      // Generic rounded cylinder block for buzzer / ldr / capacitor / potentiometer
-      const color = comp.type === 'buzzer' ? 0x22252a : comp.type === 'ldr' ? 0xf4a261 : 0x264653;
-      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.4 });
-      this.ownedMaterials.push(mat);
       const cyl = new THREE.Mesh(
         getSharedGeometry('b-gen-cyl', () => new THREE.CylinderGeometry(0.72, 0.72, 1.1, 20)),
-        mat
+        getSharedMaterial('b-gen-mat', () => new THREE.MeshStandardMaterial({ color: 0x264653, roughness: 0.45 }))
       );
       cyl.position.y = 0.68;
       cyl.castShadow = true;
@@ -239,35 +264,91 @@ export class BuildWorkbenchScene implements LessonSceneModule {
   }
 
   private applySimulationOutputs(sim: StepResult): void {
+    this.currentMa = sim.valid ? Math.max(0, sim.totalCurrentMa) : 0;
+    const lowPower = this.ctx?.lowPowerMode ?? false;
     Object.values(sim.components).forEach((out) => {
       const lv = this.ledVisuals.get(out.id);
-      if (lv) lv.setState(out.intensity, out.visualEffect);
+      if (lv) lv.setState(out.intensity, out.visualEffect, lowPower);
       const rv = this.resVisuals.get(out.id);
-      if (rv) rv.setHot(out.visualEffect === 'heat_glow');
+      if (rv) {
+        const heat = out.visualEffect === 'heat_glow' ? 1 : Math.min(0.85, out.powerMw / 260);
+        rv.setHeatLevel(heat);
+      }
+      const fv = this.fuseVisuals.get(out.id);
+      if (fv) fv.setBlown(out.visualEffect === 'fuse_blow');
+      const cv = this.capVisuals.get(out.id);
+      if (cv) cv.setChargeRatio(out.intensity);
       const mr = this.motorRotors.get(out.id);
-      if (mr) mr.rpm = out.motorRpm ?? 0;
+      if (mr) {
+        // Spin proportional to voltage across motor (or sim motorRpm)
+        const rpmFromVoltage = Math.abs(out.voltageDropV) * 320;
+        mr.rpm = out.motorRpm !== undefined && Math.abs(out.motorRpm) > 0 ? out.motorRpm : rpmFromVoltage;
+        mr.group.userData.callout = {
+          title: 'Brushed DC Motor',
+          detail:
+            Math.abs(mr.rpm) > 10
+              ? `${Math.round(Math.abs(mr.rpm))} RPM (${Math.abs(out.voltageDropV).toFixed(1)} V)`
+              : 'Stopped (0 V)'
+        };
+      }
     });
+    this.updateElectronPositions();
+  }
+
+  private updateElectronPositions(): void {
+    if (!this.electronMesh) return;
+    const dummy = new THREE.Object3D();
+    const flowing = this.currentMa > 0.15 && this.wireVisuals.length > 0;
+    const activeCount = this.ctx?.lowPowerMode ? Math.floor(this.maxElectrons / 2) : this.maxElectrons;
+    const particleScale = Math.min(1.3, 0.82 + this.currentMa / 45);
+    for (let i = 0; i < this.maxElectrons; i++) {
+      if (!flowing || i >= activeCount) {
+        dummy.position.set(0, -20, 0);
+        dummy.scale.set(0.001, 0.001, 0.001);
+      } else {
+        const wIdx = i % this.wireVisuals.length;
+        const perWire = Math.ceil(activeCount / this.wireVisuals.length);
+        const slot = Math.floor(i / this.wireVisuals.length);
+        const t = (slot / perWire + this.electronPhase) % 1;
+        dummy.position.copy(this.wireVisuals[wIdx].curve.getPointAt(t));
+        dummy.scale.setScalar(particleScale);
+      }
+      dummy.updateMatrix();
+      this.electronMesh.setMatrixAt(i, dummy.matrix);
+    }
+    this.electronMesh.instanceMatrix.needsUpdate = true;
   }
 
   public update(dt: number): boolean {
     if (!this.ctx) return false;
     let animating = false;
     this.ledVisuals.forEach((lv) => {
-      if (lv.updateSmoke(dt)) animating = true;
+      if (lv.updateSmoke(dt, this.ctx!.reducedMotion)) animating = true;
+    });
+    this.fuseVisuals.forEach((fv) => {
+      if (fv.updateBlowSmoke(dt, this.ctx!.reducedMotion)) animating = true;
     });
     if (!this.ctx.reducedMotion) {
       this.motorRotors.forEach((mr) => {
         if (Math.abs(mr.rpm) > 10) {
-          mr.rotor.rotation.y += (mr.rpm / 60) * Math.PI * 0.35 * dt;
+          mr.rotor.rotation.y += (mr.rpm / 60) * Math.PI * 0.4 * dt;
           animating = true;
         }
       });
+      if (this.currentMa > 0.15 && this.wireVisuals.length > 0) {
+        const speed = Math.min(2.2, 0.08 + (this.currentMa / 20) * 0.65);
+        this.electronPhase = (this.electronPhase + dt * speed) % 1;
+        this.updateElectronPositions();
+        animating = true;
+      }
     }
     return animating;
   }
 
   public dispose(): void {
     this.clearDynamicMeshes();
+    this.electronMesh?.dispose();
+    this.electronMesh = null;
     if (this.root && this.ctx) {
       this.ctx.scene.remove(this.root);
     }

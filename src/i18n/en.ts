@@ -3,7 +3,7 @@
 export const en = {
   'app.name': 'Elenic',
   'app.tagline': 'Interactive 3D Electronics Workbench',
-  'app.footerCredit': 'Elenic — Free Procedural 3D Electronics Learning Workbench (Vite + TypeScript + Three.js)',
+  'app.footerCredit': 'Elenic — Interactive 3D Electronics Workbench',
 
   'nav.home': 'Home',
   'nav.lessons': 'Lessons',
@@ -30,7 +30,7 @@ export const en = {
 
   'sidebar.heading': 'Curriculum Chapters',
   'sidebar.totalProgress': 'Total Progress',
-  'sidebar.emptyChapter': 'Lessons coming in later steps',
+  'sidebar.emptyChapter': 'Coming soon',
 
   'chapters.ch1.title': 'Electricity Basics',
   'chapters.ch1.subtitle': 'Voltage, Current & Resistance',
@@ -65,6 +65,11 @@ export const en = {
   'controls.switchA': 'Input Switch A',
   'controls.switchB': 'Input Switch B',
   'controls.dutyCycle': 'PWM Duty Cycle (% Time ON)',
+  'controls.ambientLight': 'Ambient Light Brightness',
+  'controls.reversePolarity': 'Reverse Motor Polarity',
+  'controls.obstacleDistance': 'Obstacle Distance',
+  'controls.servoAngle': 'Servo Barrier Angle',
+  'controls.gatePower': 'Gate Power Switch',
   'controls.switchOn': 'CLOSED (ON)',
   'controls.switchOff': 'OPEN (OFF)',
   'controls.makeItWrongBtn': 'Test Overload (Drop R to 80 Ω)',
@@ -212,7 +217,88 @@ export const en = {
   'lessons.pwmTimers.circuit': 'Timer IC pulses the output pin between 9V and 0V at your chosen Duty Cycle percentage.',
   'lessons.pwmTimers.maths': 'Vavg = Vsupply × (Duty% / 100)  |  At 80% duty cycle on 9V, effective average voltage is 7.2V.',
   'lessons.pwmTimers.task': 'Raise the PWM Duty Cycle to 75% or higher to deliver high average brightness across the pulsed LED!',
-  'lessons.pwmTimers.recap': 'Pulse Width Modulation (PWM) controls LED brightness and motor speed efficiently using rapid digital pulses.'
+  'lessons.pwmTimers.recap': 'Pulse Width Modulation (PWM) controls LED brightness and motor speed efficiently using rapid digital pulses.',
+
+  // Lesson 10: Light-Sensing Photoresistor (LDR)
+  'lessons.ldrLight.title': 'Light Sensor: The Photoresistor (LDR)',
+  'lessons.ldrLight.hook': 'A Light-Dependent Resistor (LDR) has no moving parts—yet shining light on its wavy face opens the floodgates for electricity!',
+  'lessons.ldrLight.analogy': 'Like a solar-powered toll gate that opens extra lanes automatically whenever sunlight shines down on it.',
+  'lessons.ldrLight.parts': '9V Supply, CdS Photoresistor (LDR), 5mm Teal Indicator LED.',
+  'lessons.ldrLight.circuit': 'Battery (+) → LDR Photoresistor → LED → Battery (−). Bright light lowers LDR resistance so more current flows.',
+  'lessons.ldrLight.maths': 'Dark ≈ 3.2 kΩ (dim)  →  Bright ≈ 250 Ω (glowing)  |  I = (9V − 2V) / R_LDR',
+  'lessons.ldrLight.task': 'Slide Ambient Light up to 75% or brighter so the LDR drops its resistance and lights the LED brightly!',
+  'lessons.ldrLight.recap': 'An LDR converts light intensity into a change in resistance—brighter light means lower resistance and higher current.',
+
+  // Lesson 11: Spinning a DC Motor
+  'lessons.dcMotor.title': 'Motion: Spinning a Brushed DC Motor',
+  'lessons.dcMotor.hook': 'Send electricity through a coiled electromagnet inside a steel can and it pushes against permanent magnets to spin a shaft!',
+  'lessons.dcMotor.analogy': 'Like a waterwheel in a stream—the stronger the water pressure (voltage), the faster the wheel spins.',
+  'lessons.dcMotor.parts': 'Variable DC Battery (1.5V–9V), SPST Knife Switch, 130 Brushed DC Hobby Motor with Fan Rotor.',
+  'lessons.dcMotor.circuit': 'Battery (+) → Knife Switch → DC Motor (+) → DC Motor (−) → Battery (−).',
+  'lessons.dcMotor.maths': 'Motor RPM ∝ Supply Voltage  |  Doubling voltage roughly doubles unloaded fan speed.',
+  'lessons.dcMotor.task': 'Keep the switch CLOSED and raise Supply Voltage to 7.5 V or higher to spin the DC motor at high speed!',
+  'lessons.dcMotor.recap': 'DC motors turn electrical energy into rotary motion, and their speed scales smoothly with supply voltage.',
+
+  // Lesson 12: Reversing Motor Polarity
+  'lessons.motorReverse.title': 'Reversing Direction: Motor Polarity',
+  'lessons.motorReverse.hook': 'Need a robot wheel to drive backward? You don’t need a gearbox—just swap the motor’s positive and negative wires!',
+  'lessons.motorReverse.analogy': 'Like pushing a merry-go-round from the opposite side: reversing the direction of the push spins it the other way.',
+  'lessons.motorReverse.parts': '6V–9V DC Battery, Polarity Reverser Switch, 130 Brushed DC Motor.',
+  'lessons.motorReverse.circuit': 'Normal: Bat(+)→Motor(+), Bat(−)→Motor(−). Reversed: Bat(+)→Motor(−), Bat(−)→Motor(+).',
+  'lessons.motorReverse.maths': 'Reversing current direction flips the magnetic Lorentz force (F = I × L × B) inside the rotor.',
+  'lessons.motorReverse.task': 'Toggle Reverse Motor Polarity ON (with at least 5 V) and watch the fan rotor and current flow reverse direction!',
+  'lessons.motorReverse.recap': 'Swapping + and − across a DC motor reverses current flow and spins the shaft in the opposite direction.',
+
+  // Lesson 13: Making Sound with a Piezo Buzzer
+  'lessons.piezoBuzzer.title': 'Sound: The Piezo Acoustic Buzzer',
+  'lessons.piezoBuzzer.hook': 'Inside that tiny black drum is a brass-and-ceramic wafer that bends when electricity hits it—tapping the air to make sound!',
+  'lessons.piezoBuzzer.analogy': 'Like tapping a drumhead thousands of times per second so fast your ears hear a steady musical beep.',
+  'lessons.piezoBuzzer.parts': '6V–9V Battery, SPST Knife Switch, 12mm Piezo Acoustic Buzzer.',
+  'lessons.piezoBuzzer.circuit': 'Battery (+) → Knife Switch → Buzzer (+) → Buzzer (−) → Battery (−).',
+  'lessons.piezoBuzzer.maths': 'Piezoelectric crystals flex with applied voltage; rapid on/off oscillation creates audible pressure waves.',
+  'lessons.piezoBuzzer.task': 'Close the Main Circuit Switch with at least 5 V to power the piezo buzzer and emit acoustic waves!',
+  'lessons.piezoBuzzer.recap': 'Piezo buzzers convert electrical energy into crisp sound waves with very little current draw.',
+
+  // Lesson 14: Motor Overload & Safety Fuse ("Make It Go Wrong")
+  'lessons.fuseProtection.title': 'Overload Safety: Blowing a Glass Fuse',
+  'lessons.fuseProtection.hook': 'If a stalled motor or short circuit pulls too much current, wires can melt—unless a sacrificial safety fuse snaps first!',
+  'lessons.fuseProtection.analogy': 'Like a deliberate weak link in a chain that snaps safely before the heavy crane snaps.',
+  'lessons.fuseProtection.parts': '9V Battery, 60 mA Fast-Blow Glass Fuse, Series Resistor, Brushed DC Motor.',
+  'lessons.fuseProtection.circuit': 'Battery (+) → Glass Fuse → Series Resistor → DC Motor → Battery (−). Current > 60 mA melts the fuse filament!',
+  'lessons.fuseProtection.maths': 'I = V / (R_series + R_motor)  |  If I > 60 mA, the fuse melts open to drop circuit current to 0 mA.',
+  'lessons.fuseProtection.wrongMoment': 'Drop the Series Resistor down to 80 Ω (or click "Test Overload") so current exceeds 60 mA and watch the glass fuse snap and char!',
+  'lessons.fuseProtection.task': 'Step 1: Trigger the fuse-blow overload. Step 2: Raise the Series Resistor to ≥ 260 Ω to run the motor safely without blowing the fuse!',
+  'lessons.fuseProtection.recap': 'Fuses protect batteries and motors by intentionally melting open during dangerous over-current faults.',
+
+  // Lesson 15: Dark-Activated Automatic Night-Light
+  'lessons.nightLight.title': 'Automatic Night-Light (Dark Sensor)',
+  'lessons.nightLight.hook': 'Streetlights turn ON when the sun goes down—not when it’s bright! Pairing an LDR with a transistor flips the trigger to darkness.',
+  'lessons.nightLight.analogy': 'Like a seesaw: when sunlight pushes one side down, the night-light stays off; when sunset lifts that weight, the light flips on.',
+  'lessons.nightLight.parts': '9V Battery, LDR Light Sensor, NPN Transistor (2N2222), Warm Amber Night-Light LED.',
+  'lessons.nightLight.circuit': 'When ambient light drops below 35%, the LDR divider drives the NPN transistor ON to light the warm LED.',
+  'lessons.nightLight.maths': 'Darkness → R_LDR increases → Base voltage rises above 0.7V → Transistor saturates ON.',
+  'lessons.nightLight.task': 'Lower Ambient Light down to 25% or darker (nighttime) so the automatic night-light switches ON!',
+  'lessons.nightLight.recap': 'Combining an LDR sensor with a transistor creates an automatic dark-activated switch with zero code.',
+
+  // Lesson 16: Distance Sensing & Proximity Alert
+  'lessons.distanceAlert.title': 'Proximity Sensing: Ultrasonic Alert',
+  'lessons.distanceAlert.hook': 'Bats navigate in total darkness using sound echoes—an ultrasonic sensor does the exact same thing to warn you of nearby obstacles!',
+  'lessons.distanceAlert.analogy': 'Like shouting in a canyon and counting how fast the echo returns: a quick echo means the wall is close.',
+  'lessons.distanceAlert.parts': '9V Supply, HC-SR04 Ultrasonic Sensor, Target Obstacle, Red Alert LED, Piezo Buzzer.',
+  'lessons.distanceAlert.circuit': 'When the obstacle moves within 30 cm, the proximity trigger activates both the red warning LED and acoustic buzzer.',
+  'lessons.distanceAlert.maths': 'Distance (cm) = (Echo Time µs × 0.0343 cm/µs) / 2',
+  'lessons.distanceAlert.task': 'Slide the Obstacle Distance closer (25 cm or less) to trip the proximity alert LED and buzzer!',
+  'lessons.distanceAlert.recap': 'Ultrasonic sensors time high-frequency echoes to measure distance and trigger collision or parking alerts.',
+
+  // Lesson 17: Chapter 4 Capstone — Smart Servo Barrier Gate
+  'lessons.sensorCapstone.title': 'Ch 4 Capstone: Smart Servo Barrier Gate',
+  'lessons.sensorCapstone.hook': 'Put sensors, switches, indicators, and precision motion together to operate an automated parking barrier gate!',
+  'lessons.sensorCapstone.analogy': 'Like a railway crossing arm that swings cleanly to an exact angle and lights a green Go signal when raised.',
+  'lessons.sensorCapstone.parts': '9V Supply, Gate Power Switch, Micro Servo Actuator with Barrier Arm, Green Status LED.',
+  'lessons.sensorCapstone.circuit': 'Armed power switch feeds the servo controller; rotating the servo arm ≥ 90° lights the green "Gate Open" LED.',
+  'lessons.sensorCapstone.maths': 'Servo PWM Pulse: 1.0 ms → 0° (Closed)  |  1.5 ms → 90° (Open)  |  2.0 ms → 180°',
+  'lessons.sensorCapstone.task': 'Keep the Gate Power Switch CLOSED and swing the Servo Barrier Angle to 90° or higher to open the gate!',
+  'lessons.sensorCapstone.recap': 'Servos use feedback gears to hold exact angles—combining sensors, switches, LEDs, and actuators completes real-world robotics!'
 } as const;
 
 export type I18nKey = keyof typeof en;

@@ -58,45 +58,52 @@ export class Ch1CircuitScene implements LessonSceneModule {
     this.root.name = `scene-${this.id}`;
     this.root.add(createWorkbenchBase());
 
+    const partScale = 1.28;
+
     const battery = createBatteryMesh();
-    battery.position.set(-4.1, 0.1, 0);
-    battery.userData = { partId: 'bat1' };
+    battery.position.set(-3.1, 0.1, 0.15);
+    battery.scale.setScalar(partScale);
+    battery.userData.partId = 'bat1';
     this.partObjects.set('bat1', battery);
     this.root.add(battery);
 
     this.led = createLedMesh(this.cfg.ledColorHex);
-    this.led.group.position.set(4.1, 0.1, 0);
-    this.led.group.userData = { partId: 'led1' };
+    this.led.group.position.set(3.15, 0.1, 0.15);
+    this.led.group.scale.setScalar(partScale);
+    this.led.group.userData.partId = 'led1';
     this.partObjects.set('led1', this.led.group);
     this.root.add(this.led.group);
 
-    const batPos = new THREE.Vector3(-3.0, 0.4, -0.6);
-    const batNeg = new THREE.Vector3(-3.0, 0.4, 0.6);
-    const ledAnode = new THREE.Vector3(3.8, 0.4, 0);
-    const ledCathode = new THREE.Vector3(4.4, 0.4, 0);
+    // Wire anchor points aligned accurately to each component's bent metal lead tips
+    const batPos = new THREE.Vector3(-3.1 + 1.04 * partScale, 0.28, 0.15 - 0.58 * partScale);
+    const batNeg = new THREE.Vector3(-3.1 + 1.04 * partScale, 0.28, 0.15 + 0.58 * partScale);
+    const ledAnode = new THREE.Vector3(3.15 - 0.3 * partScale, 0.28, 0.15);
+    const ledCathode = new THREE.Vector3(3.15 + 0.28 * partScale, 0.28, 0.15);
 
     let lastOut = batPos;
 
     if (this.cfg.includeSwitch) {
       this.sw = createSwitchMesh();
-      this.sw.group.position.set(this.cfg.includeResistor ? -1.2 : 0, 0.1, -1.9);
-      this.sw.group.userData = { partId: 'sw1' };
+      this.sw.group.position.set(this.cfg.includeResistor ? -1.05 : 0, 0.1, -1.65);
+      this.sw.group.scale.setScalar(partScale);
+      this.sw.group.userData.partId = 'sw1';
       this.partObjects.set('sw1', this.sw.group);
       this.root.add(this.sw.group);
-      const swIn = new THREE.Vector3(this.sw.group.position.x - 1.0, 0.4, -1.9);
-      const swOut = new THREE.Vector3(this.sw.group.position.x + 1.0, 0.4, -1.9);
+      const swIn = new THREE.Vector3(this.sw.group.position.x - 1.14 * partScale, 0.28, -1.65);
+      const swOut = new THREE.Vector3(this.sw.group.position.x + 1.14 * partScale, 0.28, -1.65);
       this.wires.push(createCurveWire(lastOut, swIn, 0xe05a47));
       lastOut = swOut;
     }
 
     if (this.cfg.includeResistor) {
       this.resistor = createResistorMesh(330);
-      this.resistor.group.position.set(this.cfg.includeSwitch ? 1.8 : 0, 0.1, -1.6);
-      this.resistor.group.userData = { partId: 'r1' };
+      this.resistor.group.position.set(this.cfg.includeSwitch ? 1.5 : 0, 0.1, -1.35);
+      this.resistor.group.scale.setScalar(partScale);
+      this.resistor.group.userData.partId = 'r1';
       this.partObjects.set('r1', this.resistor.group);
       this.root.add(this.resistor.group);
-      const rA = new THREE.Vector3(this.resistor.group.position.x - 1.35, 0.4, -1.6);
-      const rB = new THREE.Vector3(this.resistor.group.position.x + 1.35, 0.4, -1.6);
+      const rA = new THREE.Vector3(this.resistor.group.position.x - 1.4 * partScale, 0.28, -1.35);
+      const rB = new THREE.Vector3(this.resistor.group.position.x + 1.4 * partScale, 0.28, -1.35);
       this.wires.push(createCurveWire(lastOut, rA, 0xe05a47));
       lastOut = rB;
     }
@@ -164,6 +171,8 @@ export class Ch1CircuitScene implements LessonSceneModule {
       this.resistor?.setOhms(value);
     } else if (name === 'resistorHot' && typeof value === 'boolean') {
       this.resistor?.setHot(value);
+    } else if (name === 'resistorHeat' && typeof value === 'number') {
+      this.resistor?.setHeatLevel(value);
     } else if (name === 'currentMa' && typeof value === 'number') {
       this.currentMa = Math.max(0, value);
       if (this.currentMa <= 0.1) {
@@ -171,7 +180,11 @@ export class Ch1CircuitScene implements LessonSceneModule {
       }
     } else if (name === 'ledState' && typeof value === 'string') {
       const [brightStr, effectStr] = value.split(':');
-      this.led?.setState(Number(brightStr) || 0, (effectStr as FaultVisualEffect) || 'none');
+      this.led?.setState(
+        Number(brightStr) || 0,
+        (effectStr as FaultVisualEffect) || 'none',
+        this.ctx?.lowPowerMode ?? false
+      );
     } else if (name === 'quizHintPartId' && typeof value === 'string') {
       if (this.hintRing) {
         const target = value ? this.partObjects.get(value) : undefined;
@@ -187,7 +200,7 @@ export class Ch1CircuitScene implements LessonSceneModule {
       if (value === 'ALL') {
         this.partObjects.forEach((obj) => {
           obj.visible = true;
-          obj.scale.set(1, 1, 1);
+          obj.scale.setScalar(1.28);
         });
         this.footprintPads.forEach((fp) => {
           fp.visible = false;
@@ -217,17 +230,19 @@ export class Ch1CircuitScene implements LessonSceneModule {
     if (!this.electronMesh || this.wires.length === 0) return;
     const dummy = new THREE.Object3D();
     const flowing = this.currentMa > 0.15;
+    const activeCount = this.ctx?.lowPowerMode ? Math.floor(this.maxElectrons / 2) : this.maxElectrons;
+    const particleScale = Math.min(1.35, 0.85 + this.currentMa / 45);
     for (let i = 0; i < this.maxElectrons; i++) {
-      if (!flowing) {
+      if (!flowing || i >= activeCount) {
         dummy.position.set(0, -20, 0);
         dummy.scale.set(0.001, 0.001, 0.001);
       } else {
         const wIdx = i % this.wires.length;
-        const perWire = Math.ceil(this.maxElectrons / this.wires.length);
+        const perWire = Math.ceil(activeCount / this.wires.length);
         const slot = Math.floor(i / this.wires.length);
         const t = (slot / perWire + this.electronPhase) % 1;
         dummy.position.copy(this.wires[wIdx].curve.getPointAt(t));
-        dummy.scale.set(1, 1, 1);
+        dummy.scale.setScalar(particleScale);
       }
       dummy.updateMatrix();
       this.electronMesh.setMatrixAt(i, dummy.matrix);
@@ -237,7 +252,7 @@ export class Ch1CircuitScene implements LessonSceneModule {
 
   public update(dt: number): boolean {
     if (!this.ctx) return false;
-    let animating = this.led ? this.led.updateSmoke(dt) : false;
+    let animating = this.led ? this.led.updateSmoke(dt, this.ctx.reducedMotion) : false;
 
     // Satisfying snap pop-in animation when a part is dropped onto its footprint
     if (this.snapPopTimers.size > 0) {
@@ -246,11 +261,11 @@ export class Ch1CircuitScene implements LessonSceneModule {
         const nextRem = Math.max(0, rem - dt);
         if (obj) {
           if (nextRem <= 0 || this.ctx?.reducedMotion) {
-            obj.scale.set(1, 1, 1);
+            obj.scale.setScalar(1.28);
           } else {
             const p = 1 - nextRem / 0.35;
-            const bounce = 1 + Math.sin(p * Math.PI) * 0.24;
-            obj.scale.set(bounce, bounce, bounce);
+            const bounce = 1.28 * (1 + Math.sin(p * Math.PI) * 0.24);
+            obj.scale.setScalar(bounce);
           }
         }
         if (nextRem <= 0) {
@@ -274,7 +289,7 @@ export class Ch1CircuitScene implements LessonSceneModule {
     }
 
     if (this.currentMa > 0.15 && (!this.wiresGroup || this.wiresGroup.visible)) {
-      const speed = Math.min(1.5, 0.16 + (this.currentMa / 25) * 0.55);
+      const speed = Math.min(2.2, 0.08 + (this.currentMa / 20) * 0.65);
       this.electronPhase = (this.electronPhase + dt * speed) % 1;
       this.updateElectronPositions();
       return true;

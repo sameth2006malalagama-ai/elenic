@@ -79,8 +79,10 @@ function bootstrap(): void {
 
   let route: ParsedRoute = parseRoute(window.location.pathname, window.location.hash, LESSON_SLUGS);
   let viewMode: '3d' | 'schematic' = '3d';
-  let sidebarVisible = window.innerWidth > 820;
-  let panelMinimized = false;
+  let sidebarVisible = window.innerWidth >= 1024;
+  let panelCollapsed = false;
+  let panelWidthPx = 400;
+  let mobileSnap: 'peek' | 'half' | 'full' = 'half';
   let webglAvailable = true;
   let activeSceneId = '';
   let settingsFeedback = '';
@@ -96,11 +98,11 @@ function bootstrap(): void {
   let quizState: QuizState | null = null;
   let assemblyState: AssemblyState | null = null;
 
-  // Step 7: Components Page & Compare Table State
+  // Step 7: Components Page & Compare Table State (3D preview loads only when a component is selected!)
   let componentsViewMode: 'cards' | 'compare' = 'cards';
   let catalogQuery = '';
   let catalogCategory = 'ALL';
-  let selectedCatalogId = COMPONENT_CATALOG[0].id;
+  let selectedCatalogId: string | null = null;
 
   function getLessonPartsForPractice(lesson: LessonData): { quizTargets: QuizTarget[]; assemblyParts: AssemblyPartDef[] } {
     const net = lesson.buildNetlist(getLessonParams(lesson));
@@ -207,8 +209,9 @@ function bootstrap(): void {
       <div class="workspace">
         <aside id="chapter-sidebar" class="sidebar" aria-label="Lesson Sidebar" ${sidebarVisible ? '' : 'hidden'}></aside>
 
-        <main class="stage-wrap" aria-label="Interactive 3D Workbench Stage">
+        <div id="stage-wrap" class="stage-wrap" aria-label="Interactive 3D Workbench Stage">
           <div id="stage-canvas" class="stage-canvas"></div>
+          <div id="stage-callout" class="stage-callout" role="status" hidden></div>
           <div id="telemetry-pill" class="telemetry-pill" aria-live="polite" hidden></div>
 
           <div id="stage-fallback" class="overlay-card" hidden role="alert">
@@ -225,17 +228,27 @@ function bootstrap(): void {
             </ul>
             <button type="button" id="btn-dismiss-hint" class="btn btn-primary">${t('controlsHint.dismiss')}</button>
           </aside>
+        </div>
 
-          <section id="page-overlay" class="overlay-card" aria-label="Active Workspace Panel">
-            <div class="overlay-topbar">
-              <strong id="overlay-mini-title" style="font-size:13.5px;">Elenic Workbench</strong>
-              <button type="button" id="btn-panel-minimize" class="btn overlay-minimize-btn" aria-expanded="true">▼ Minimize</button>
+        <div id="panel-resizer" class="panel-resizer" role="separator" aria-orientation="vertical" aria-label="Resize panel" tabindex="0"></div>
+
+        <main id="page-overlay" class="right-panel" data-snap="half" aria-label="Active Workspace Panel" style="--panel-width:${panelWidthPx}px">
+          <div id="sheet-handle" class="sheet-handle" aria-hidden="true"></div>
+          <div class="overlay-topbar">
+            <h1 id="overlay-mini-title" class="overlay-topbar-title">Elenic Workbench</h1>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <div class="snap-controls" role="group" aria-label="Sheet Height">
+                <button type="button" class="snap-btn" data-snap-target="peek" aria-pressed="false">Peek</button>
+                <button type="button" class="snap-btn" data-snap-target="half" aria-pressed="true">Half</button>
+                <button type="button" class="snap-btn" data-snap-target="full" aria-pressed="false">Full</button>
+              </div>
+              <button type="button" id="btn-panel-minimize" class="btn overlay-minimize-btn desktop-collapse-btn" aria-expanded="true" title="Collapse or expand right panel">⇥</button>
             </div>
-            <div id="overlay-body" class="overlay-body"></div>
-          </section>
-
-          <div id="aria-status" class="sr-only" role="status" aria-live="polite"></div>
+          </div>
+          <div id="overlay-body" class="overlay-body"></div>
         </main>
+
+        <div id="aria-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
 
       <footer class="footer" role="contentinfo">
@@ -245,7 +258,10 @@ function bootstrap(): void {
     </div>
   `;
 
+  const stageWrap = document.getElementById('stage-wrap') as HTMLElement;
   const stageCanvas = document.getElementById('stage-canvas') as HTMLElement;
+  const stageCallout = document.getElementById('stage-callout') as HTMLElement;
+  const panelResizer = document.getElementById('panel-resizer') as HTMLElement;
   const telemetryPill = document.getElementById('telemetry-pill') as HTMLElement;
   const stageFallback = document.getElementById('stage-fallback') as HTMLElement;
   const sidebarEl = document.getElementById('chapter-sidebar') as HTMLElement;
@@ -259,19 +275,114 @@ function bootstrap(): void {
   const pageOverlay = document.getElementById('overlay-body') as HTMLElement;
   const overlayMiniTitle = document.getElementById('overlay-mini-title') as HTMLElement;
   const btnPanelMinimize = document.getElementById('btn-panel-minimize') as HTMLButtonElement;
+  const sheetHandle = document.getElementById('sheet-handle') as HTMLElement;
+  const snapButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-snap-target]'));
   const ariaStatus = document.getElementById('aria-status') as HTMLElement;
 
-  function syncMinimizeState(): void {
-    pageOverlayCard.classList.toggle('minimized', panelMinimized);
-    btnPanelMinimize.setAttribute('aria-expanded', String(!panelMinimized));
-    btnPanelMinimize.textContent = panelMinimized ? '▲ Expand Panel' : '▼ Minimize';
+  function pageShows3DStage(): boolean {
+    if (route.page === 'settings' || route.page === 'reference' || route.page === 'not-found') {
+      return false;
+    }
+    if (route.page === 'components') {
+      return selectedCatalogId !== null;
+    }
+    return true;
+  }
+
+  function syncLayoutAndCameraFraming(): void {
+    const show3D = pageShows3DStage();
+    const isDesktop = window.innerWidth >= 1024;
+
+    stageWrap.hidden = !show3D;
+    pageOverlayCard.classList.toggle('full-page', !show3D);
+    panelResizer.hidden = !show3D || !isDesktop || panelCollapsed;
+    btnPanelMinimize.hidden = !show3D;
+
+    if (show3D && isDesktop) {
+      pageOverlayCard.classList.toggle('collapsed', panelCollapsed);
+      pageOverlayCard.style.setProperty('--panel-width', `${panelWidthPx}px`);
+      btnPanelMinimize.setAttribute('aria-expanded', String(!panelCollapsed));
+      btnPanelMinimize.textContent = panelCollapsed ? '⇤' : '⇥';
+    } else {
+      pageOverlayCard.classList.remove('collapsed');
+    }
+
+    pageOverlayCard.dataset.snap = mobileSnap;
+    snapButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.snapTarget === mobileSnap)));
+
+    // Offset camera vertically on mobile so the 3D model stays centered ABOVE the bottom sheet
+    if (webglAvailable && show3D) {
+      if (!isDesktop) {
+        const yShift = mobileSnap === 'peek' ? 0.04 : mobileSnap === 'half' ? 0.22 : 0.34;
+        stage.setViewOffset(0, yShift);
+      } else {
+        // On desktop the 3D canvas occupies its own flex column (never behind the right panel), so (0, 0) centers it cleanly!
+        stage.setViewOffset(0, 0);
+      }
+      stage.forceResize();
+    }
   }
 
   btnPanelMinimize.addEventListener('click', () => {
-    panelMinimized = !panelMinimized;
-    syncMinimizeState();
-    announce(panelMinimized ? 'Panel minimized to show full 3D workbench.' : 'Panel expanded.');
+    panelCollapsed = !panelCollapsed;
+    syncLayoutAndCameraFraming();
+    announce(panelCollapsed ? 'Side panel collapsed.' : 'Side panel expanded.');
   });
+
+  snapButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      mobileSnap = (btn.dataset.snapTarget as 'peek' | 'half' | 'full') ?? 'half';
+      syncLayoutAndCameraFraming();
+      announce(`Bottom sheet set to ${mobileSnap} height.`);
+    });
+  });
+
+  // Touch drag on mobile bottom sheet handle to snap between peek / half / full
+  let sheetDragStartY = 0;
+  sheetHandle.addEventListener('pointerdown', (e) => {
+    sheetDragStartY = e.clientY;
+    const onUp = (upEvt: PointerEvent) => {
+      window.removeEventListener('pointerup', onUp);
+      const dy = upEvt.clientY - sheetDragStartY;
+      if (dy < -30) {
+        mobileSnap = mobileSnap === 'peek' ? 'half' : 'full';
+      } else if (dy > 30) {
+        mobileSnap = mobileSnap === 'full' ? 'half' : 'peek';
+      }
+      syncLayoutAndCameraFraming();
+    };
+    window.addEventListener('pointerup', onUp);
+  });
+
+  // Desktop right-column drag resizer (and keyboard Left/Right support)
+  panelResizer.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    panelResizer.classList.add('dragging');
+    const onMove = (mv: PointerEvent) => {
+      panelWidthPx = Math.max(300, Math.min(640, window.innerWidth - mv.clientX));
+      pageOverlayCard.style.setProperty('--panel-width', `${panelWidthPx}px`);
+      stage.forceResize();
+    };
+    const onUp = () => {
+      panelResizer.classList.remove('dragging');
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  });
+
+  panelResizer.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') {
+      panelWidthPx = Math.min(640, panelWidthPx + 24);
+      syncLayoutAndCameraFraming();
+    } else if (e.key === 'ArrowRight') {
+      panelWidthPx = Math.max(300, panelWidthPx - 24);
+      syncLayoutAndCameraFraming();
+    }
+  });
+
+  window.addEventListener('resize', () => syncLayoutAndCameraFraming());
   const footerCredit = document.getElementById('footer-credit') as HTMLElement;
   const footerLang = document.getElementById('footer-lang') as HTMLElement;
   const navButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.nav-btn'));
@@ -324,6 +435,24 @@ function bootstrap(): void {
           handleAssemblySnap(trayId, footprintPartId);
         }
       }
+    },
+    onCalloutChange: (callout) => {
+      if (!callout || (route.page === 'lesson' && lessonPracticeMode === 'quiz')) {
+        stageCallout.hidden = true;
+        return;
+      }
+      const w = stageWrap.clientWidth || 320;
+      const h = stageWrap.clientHeight || 240;
+      const clampedX = Math.max(88, Math.min(w - 88, callout.x));
+      const clampedY = Math.max(54, Math.min(h - 24, callout.y));
+      stageCallout.style.left = `${clampedX}px`;
+      stageCallout.style.top = `${clampedY}px`;
+      stageCallout.classList.toggle('pinned', callout.pinned);
+      stageCallout.innerHTML = `
+        <strong class="stage-callout-title">${callout.title}</strong>
+        ${callout.detail ? `<span class="stage-callout-detail">${callout.detail}</span>` : ''}
+      `;
+      stageCallout.hidden = false;
     }
   });
 
@@ -394,6 +523,57 @@ function bootstrap(): void {
     renderBuildPanel();
   }
 
+  function buildPwmWaveformMarkup(dutyPct: number): string {
+    const clamped = Math.max(5, Math.min(100, Math.round(dutyPct)));
+    const duty = clamped / 100;
+    const vAvg = (9.0 * duty).toFixed(2);
+    const cycles = 3;
+    const periodW = 84;
+    const startX = 9;
+    const yHigh = 14;
+    const yLow = 58;
+    const yAvg = yLow - (yLow - yHigh) * duty;
+
+    const pts: string[] = [];
+    const fills: string[] = [];
+    for (let i = 0; i < cycles; i++) {
+      const x0 = startX + i * periodW;
+      const xOnEnd = x0 + periodW * duty;
+      const x1 = x0 + periodW;
+      if (i === 0) pts.push(`${x0},${yLow}`);
+      pts.push(`${x0},${yHigh}`, `${xOnEnd.toFixed(1)},${yHigh}`);
+      if (duty < 1) {
+        pts.push(`${xOnEnd.toFixed(1)},${yLow}`, `${x1},${yLow}`);
+      } else {
+        pts.push(`${x1},${yHigh}`);
+      }
+      fills.push(
+        `<rect x="${x0}" y="${yHigh}" width="${(periodW * duty).toFixed(1)}" height="${yLow - yHigh}" fill="rgba(42,157,143,0.18)" />`
+      );
+    }
+
+    return `
+      <div class="pwm-scope-head">
+        <span class="pwm-scope-title">PWM Pulse Waveform</span>
+        <div class="pwm-scope-metrics">
+          <span>Duty: <code>${clamped}%</code></span>
+          <span>Vavg: <code>${vAvg} V</code></span>
+          <span>LED: <code>${clamped}%</code></span>
+        </div>
+      </div>
+      <svg class="pwm-scope-svg" viewBox="0 0 270 72" role="img" aria-label="PWM square wave at ${clamped}% duty cycle, average voltage ${vAvg} volts">
+        <line x1="9" y1="${yHigh}" x2="261" y2="${yHigh}" stroke="#e2d7c5" stroke-dasharray="3 3" stroke-width="1" />
+        <line x1="9" y1="${yLow}" x2="261" y2="${yLow}" stroke="#d8cbb8" stroke-width="1.2" />
+        ${fills.join('')}
+        <polyline fill="none" stroke="#2a9d8f" stroke-width="2.6" stroke-linejoin="round" points="${pts.join(' ')}" />
+        <line x1="9" y1="${yAvg.toFixed(1)}" x2="261" y2="${yAvg.toFixed(1)}" stroke="#d98a2b" stroke-dasharray="5 3" stroke-width="1.6" />
+        <text x="12" y="11" font-size="8.5" fill="#6d6257" font-family="monospace">9V ON</text>
+        <text x="12" y="69" font-size="8.5" fill="#6d6257" font-family="monospace">0V OFF</text>
+        <text x="206" y="${Math.max(12, yAvg - 3).toFixed(1)}" font-size="8.5" font-weight="700" fill="#c06c18" font-family="monospace">Vavg ${vAvg}V</text>
+      </svg>
+    `;
+  }
+
   function evaluateActiveLesson(rerenderOnAutoComplete = true): StepResult | null {
     if (route.page !== 'lesson') {
       telemetryPill.hidden = true;
@@ -420,14 +600,39 @@ function bootstrap(): void {
       stage.setParam('wiperPct', params.wiperPct);
       stage.setParam('baseDrivePct', params.baseDrivePct);
       stage.setParam('dutyCyclePct', params.dutyCyclePct);
-      stage.setParam('capChargeRatio', Math.min(1, params.capacitanceUf / 2200));
+      stage.setParam('lightPct', params.lightPct);
+      stage.setParam('reversePolarity', params.reversePolarity);
+      stage.setParam('distanceCm', params.distanceCm);
+      stage.setParam('servoAngle', params.servoAngle);
+      const motorOut = sim.components['m1'];
+      if (motorOut) {
+        stage.setParam('motorRpm', motorOut.motorRpm ?? Math.abs(motorOut.voltageDropV) * 320);
+      }
+      const fuseOut = sim.components['f1'];
+      stage.setParam('fuseBlown', fuseOut?.visualEffect === 'fuse_blow');
+      const capOut = sim.components['c1'];
+      const capRatio = capOut
+        ? Math.max(0.08, Math.min(1, capOut.intensity || (params.switchClosed ? params.capacitanceUf / 2200 : 0.25)))
+        : Math.min(1, params.capacitanceUf / 2200);
+      stage.setParam('capChargeRatio', capRatio);
       stage.setParam('currentMa', sim.totalCurrentMa);
       const ledOut = sim.components['led1'];
       if (ledOut) {
         stage.setParam('ledState', `${ledOut.intensity}:${ledOut.visualEffect}`);
       }
       const resOut = sim.components['r1'];
-      stage.setParam('resistorHot', resOut?.visualEffect === 'heat_glow');
+      const resHeat = resOut
+        ? resOut.visualEffect === 'heat_glow'
+          ? 1
+          : Math.min(0.85, resOut.powerMw / 250)
+        : 0;
+      stage.setParam('resistorHeat', resHeat);
+    }
+
+    // Live-update PWM oscilloscope waveform & duty readout without rebuilding slider DOM
+    const pwmSlot = document.getElementById('pwm-waveform-slot');
+    if (pwmSlot && lesson.sceneId === 'ch3-pwm-timer') {
+      pwmSlot.innerHTML = buildPwmWaveformMarkup(params.dutyCyclePct);
     }
 
     // Update top Telemetry Pill
@@ -439,10 +644,16 @@ function bootstrap(): void {
         ? `<span>○ ${t('telemetry.statusOpen')}</span>`
         : `<span>✓ ${t('telemetry.statusSafe')}</span>`;
 
+    const pwmExtra =
+      lesson.sceneId === 'ch3-pwm-timer'
+        ? `<span>Duty: <code>${params.dutyCyclePct}%</code></span>`
+        : '';
+
     telemetryPill.innerHTML = `
       <span>${t('telemetry.voltage')}: <code>${sim.supplyVoltageV.toFixed(1)} V</code></span>
       <span>${t('telemetry.current')}: <code>${sim.totalCurrentMa.toFixed(1)} mA</code></span>
       <span>${t('telemetry.power')}: <code>${sim.totalPowerMw.toFixed(0)} mW</code></span>
+      ${pwmExtra}
       ${statusText}
     `;
 
@@ -483,18 +694,24 @@ function bootstrap(): void {
       telemetryPill.hidden = true;
       syncBuildScene();
     } else if (route.page === 'components') {
-      if (activeSceneId !== 'component-showcase') {
-        activeSceneId = 'component-showcase';
-        stage.loadScene(new ComponentShowcaseScene());
+      if (selectedCatalogId) {
+        if (activeSceneId !== 'component-showcase') {
+          activeSceneId = 'component-showcase';
+          stage.loadScene(new ComponentShowcaseScene());
+        }
+        stage.setParam('componentId', selectedCatalogId);
+        const comp = getCatalogComponentById(selectedCatalogId);
+        telemetryPill.hidden = false;
+        telemetryPill.innerHTML = `
+          <span>3D Preview: <code>${comp.name} (${comp.symbol})</code></span>
+          <span>Spec: <code>${comp.keySpec}</code></span>
+          <span>Rating: <code>${comp.voltageRating}</code></span>
+        `;
+      } else {
+        telemetryPill.hidden = true;
       }
-      stage.setParam('componentId', selectedCatalogId);
-      const comp = getCatalogComponentById(selectedCatalogId);
-      telemetryPill.hidden = false;
-      telemetryPill.innerHTML = `
-        <span>3D Preview: <code>${comp.name} (${comp.symbol})</code></span>
-        <span>Spec: <code>${comp.keySpec}</code></span>
-        <span>Rating: <code>${comp.voltageRating}</code></span>
-      `;
+    } else if (route.page === 'settings' || route.page === 'reference' || route.page === 'not-found') {
+      telemetryPill.hidden = true;
     } else if (activeSceneId !== 'workbench-demo') {
       activeSceneId = 'workbench-demo';
       stage.loadScene(new WorkbenchDemoScene());
@@ -552,16 +769,21 @@ function bootstrap(): void {
       ${CHAPTERS.map((ch) => {
         const chLessons = getLessonsByChapter(ch.id);
         const doneCount = chLessons.filter((l) => state.progress.completedLessonIds.includes(l.id)).length;
+        const isEmpty = chLessons.length === 0;
         return `
-          <section class="chapter-card" style="--ch-accent:${ch.accent}; --ch-soft:${ch.accentSoft}">
+          <section class="chapter-card ${isEmpty ? 'coming-soon' : ''}" style="--ch-accent:${ch.accent}; --ch-soft:${ch.accentSoft}">
             <div class="chapter-head">
               <h2 class="chapter-title">${ch.number}. ${t(ch.titleKey)}</h2>
-              <span class="chapter-counter" aria-label="${doneCount} of ${chLessons.length} completed">${doneCount}/${chLessons.length}</span>
+              ${
+                isEmpty
+                  ? `<span class="coming-soon-badge">${t('sidebar.emptyChapter')}</span>`
+                  : `<span class="chapter-counter" aria-label="${doneCount} of ${chLessons.length} completed">${doneCount}/${chLessons.length}</span>`
+              }
             </div>
             <p class="chapter-sub">${t(ch.subtitleKey)}</p>
             ${
-              chLessons.length === 0
-                ? `<p class="chapter-sub" style="margin-top:6px;opacity:0.75;">${t('sidebar.emptyChapter')}</p>`
+              isEmpty
+                ? ''
                 : `<ul class="lesson-list">
                     ${chLessons
                       .map((lesson) => {
@@ -649,6 +871,11 @@ function bootstrap(): void {
         ${
           lesson.wrongMomentKey
             ? `<button type="button" id="btn-trigger-overload" class="btn" style="border-color:#e05a47;color:#c94534;">🔥 ${t('controls.makeItWrongBtn')}</button>`
+            : ''
+        }
+        ${
+          lesson.sceneId === 'ch3-pwm-timer'
+            ? `<div id="pwm-waveform-slot" class="pwm-scope-card" aria-live="polite">${buildPwmWaveformMarkup(params.dutyCyclePct)}</div>`
             : ''
         }
       </div>
@@ -801,7 +1028,6 @@ function bootstrap(): void {
     }
 
     pageOverlay.innerHTML = `
-      <h1>${lesson.order}. ${t(lesson.titleKey)}</h1>
       ${practiceBarHtml}
       ${practiceSectionHtml}
       ${celebrateHtml}
@@ -1001,8 +1227,6 @@ function bootstrap(): void {
 
   function renderSettingsPage(): void {
     pageOverlay.innerHTML = `
-      <h1>${t('settings.heading')}</h1>
-
       <div class="setting-row">
         <div>
           <strong>${t('settings.languageTitle')}</strong>
@@ -1180,14 +1404,7 @@ function bootstrap(): void {
     }
 
     const modeHeaderHtml = `
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-        <h1 style="margin:0;">${
-          buildSubMode === 'mission'
-            ? 'Guided Build Missions'
-            : buildSubMode === 'code'
-            ? 'In-Browser Code Editor &amp; Serial Console'
-            : `Free Build Workbench — ${sandboxTitle}`
-        }</h1>
+      <div style="display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" id="btn-mode-sandbox" class="btn ${buildSubMode === 'sandbox' ? 'btn-primary' : ''}">🛠 Free Build</button>
           <button type="button" id="btn-mode-mission" class="btn ${buildSubMode === 'mission' ? 'btn-primary' : ''}">🎯 Guided Missions</button>
@@ -1549,19 +1766,23 @@ function bootstrap(): void {
 
   function renderComponentsPage(): void {
     const filtered = filterCatalog(catalogQuery, catalogCategory);
-    const activeComp = getCatalogComponentById(selectedCatalogId);
+    const activeComp = selectedCatalogId ? getCatalogComponentById(selectedCatalogId) : null;
     const categories = ['ALL', 'Power', 'Passive', 'Optoelectronics', 'Switch', 'Sensor', 'Actuator'];
 
     pageOverlay.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-        <div>
-          <h1 style="margin:0;">Components Library &amp; Spec Comparison</h1>
-          <p style="margin:2px 0 0;font-size:12.5px;">Active 3D Preview: <strong>${activeComp.name}</strong> — <em>${activeComp.analogy}</em></p>
-        </div>
-        <div style="display:flex;gap:6px;">
+        <p style="margin:0;font-size:13px;">
+          ${
+            activeComp
+              ? `Active 3D Preview: <strong>${activeComp.name}</strong> — <em>${activeComp.analogy}</em>`
+              : `Browse all ${COMPONENT_CATALOG.length} electronic parts below — click any card or table row to launch its interactive 3D preview.`
+          }
+        </p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button type="button" id="btn-comp-cards" class="btn ${componentsViewMode === 'cards' ? 'btn-primary' : ''}">🗂 Cards (${filtered.length})</button>
           <button type="button" id="btn-comp-compare" class="btn ${componentsViewMode === 'compare' ? 'btn-primary' : ''}">📊 Compare Table</button>
-          <button type="button" id="btn-open-comp-lesson" class="btn">📘 Open Related Lesson →</button>
+          ${activeComp ? `<button type="button" id="btn-close-comp-preview" class="btn">✕ Close 3D Preview</button>` : ''}
+          ${activeComp ? `<button type="button" id="btn-open-comp-lesson" class="btn">📘 Related Lesson →</button>` : ''}
         </div>
       </div>
 
@@ -1651,7 +1872,12 @@ function bootstrap(): void {
     });
 
     document.getElementById('btn-open-comp-lesson')?.addEventListener('click', () => {
-      navigate({ page: 'lesson', lessonSlug: activeComp.lessonSlug, section: 'parts' });
+      if (activeComp) navigate({ page: 'lesson', lessonSlug: activeComp.lessonSlug, section: 'parts' });
+    });
+
+    document.getElementById('btn-close-comp-preview')?.addEventListener('click', () => {
+      selectedCatalogId = null;
+      renderAll();
     });
 
     const searchInput = document.getElementById('input-comp-search') as HTMLInputElement | null;
@@ -1674,6 +1900,7 @@ function bootstrap(): void {
       const comp = getCatalogComponentById(compId);
       state.progress.lastLessonSlug = comp.lessonSlug;
       saveState(state);
+      syncLayoutAndCameraFraming();
       syncSceneForRoute();
       announce(`Loaded ${comp.name} on the 3D stage.`);
       if (alsoSwitchLesson) {
@@ -1711,7 +1938,6 @@ function bootstrap(): void {
 
   function renderReferencePage(): void {
     pageOverlay.innerHTML = `
-      <h1>${t('reference.heading')}</h1>
       <div class="reference-grid">
         <section class="reference-card">
           <h2>⌨ Keyboard Shortcuts</h2>
@@ -1811,7 +2037,6 @@ function bootstrap(): void {
       );
     } else if (route.page === 'home') {
       pageOverlay.innerHTML = `
-        <h1>${t('home.heading')}</h1>
         <p>${t('home.body')}</p>
         <button type="button" id="btn-start-lesson" class="btn btn-primary">${t('home.startCta')} →</button>
       `;
@@ -1822,6 +2047,7 @@ function bootstrap(): void {
   }
 
   function renderAll(): void {
+    syncLayoutAndCameraFraming();
     renderChromeLabels();
     renderSidebar();
     syncSceneForRoute();

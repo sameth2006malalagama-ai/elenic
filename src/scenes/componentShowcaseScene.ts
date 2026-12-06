@@ -1,10 +1,22 @@
 // DOM-free 3D Component Showcase Scene for the Components Page & Side-by-Side Compare Table
-// Reuses procedural 3D hardware builders, rotates gently on a pedestal (respecting reducedMotion), and disposes cleanly.
+// Displays every upgraded procedural component hero-scaled on a warm display turntable.
 
 import * as THREE from 'three';
 import type { LessonSceneModule, SceneContext } from './types.ts';
 import { createWorkbenchBase, getSharedGeometry, getSharedMaterial } from './sharedAssets.ts';
-import { createBatteryMesh, createLedMesh, createResistorMesh, createSwitchMesh } from './partsFactory.ts';
+import {
+  createBatteryMesh,
+  createBuzzerMesh,
+  createCapacitorMesh,
+  createDcMotorMesh,
+  createFuseMesh,
+  createLdrMesh,
+  createLedMesh,
+  createPotentiometerMesh,
+  createResistorMesh,
+  createSwitchMesh,
+  createTransistorMesh
+} from './partsFactory.ts';
 
 export class ComponentShowcaseScene implements LessonSceneModule {
   public readonly id = 'component-showcase';
@@ -23,7 +35,7 @@ export class ComponentShowcaseScene implements LessonSceneModule {
 
     // Circular display turntable pad
     const pad = new THREE.Mesh(
-      getSharedGeometry('showcase-pad', () => new THREE.CylinderGeometry(2.3, 2.5, 0.22, 32)),
+      getSharedGeometry('showcase-pad', () => new THREE.CylinderGeometry(2.5, 2.7, 0.22, 32)),
       getSharedMaterial('showcase-pad-mat', () =>
         new THREE.MeshStandardMaterial({ color: 0xf3eadb, roughness: 0.55 })
       )
@@ -78,51 +90,31 @@ export class ComponentShowcaseScene implements LessonSceneModule {
       sv.setClosed(true);
       wrapper = sv.group;
     } else if (compId === 'dc-motor') {
-      const body = new THREE.Mesh(
-        getSharedGeometry('sc-mot-body', () => new THREE.CylinderGeometry(0.85, 0.85, 1.8, 24)),
-        getSharedMaterial('sc-mot-steel', () => new THREE.MeshStandardMaterial({ color: 0x6c757d, metalness: 0.65, roughness: 0.35 }))
-      );
-      body.position.y = 1.0;
-      body.castShadow = true;
-      const bladeGeo = getSharedGeometry('sc-mot-blade', () => new THREE.BoxGeometry(1.4, 0.08, 0.32));
-      const bladeMat = getSharedMaterial('sc-mot-blade-mat', () => new THREE.MeshStandardMaterial({ color: 0x3d70b2, roughness: 0.3 }));
-      for (let i = 0; i < 3; i++) {
-        const piv = new THREE.Group();
-        piv.position.y = 2.05;
-        piv.rotation.y = (i * Math.PI * 2) / 3;
-        const b = new THREE.Mesh(bladeGeo, bladeMat);
-        b.position.x = 0.7;
-        piv.add(b);
-        wrapper.add(piv);
-      }
-      wrapper.add(body);
+      wrapper = createDcMotorMesh().group;
     } else if (compId === 'fuse-glass') {
-      const glass = new THREE.Mesh(
-        getSharedGeometry('sc-fuse-glass', () => new THREE.CylinderGeometry(0.35, 0.35, 2.0, 20)),
-        getSharedMaterial('sc-fuse-mat', () => new THREE.MeshStandardMaterial({ color: 0xe9ecef, transparent: true, opacity: 0.78 }))
-      );
-      glass.rotation.z = Math.PI / 2;
-      glass.position.y = 0.85;
-      wrapper.add(glass);
+      const fv = createFuseMesh();
+      this.ownedDisposables.push(() => fv.dispose());
+      wrapper = fv.group;
+    } else if (compId === 'capacitor-elec') {
+      const cv = createCapacitorMesh(false);
+      this.ownedDisposables.push(() => cv.dispose());
+      wrapper = cv.group;
+    } else if (compId === 'ldr-sensor') {
+      wrapper = createLdrMesh();
+    } else if (compId === 'piezo-buzzer') {
+      wrapper = createBuzzerMesh();
+    } else if (compId === 'potentiometer-10k') {
+      wrapper = createPotentiometerMesh().group;
+    } else if (compId === 'transistor-npn') {
+      const tv = createTransistorMesh(false);
+      this.ownedDisposables.push(() => tv.dispose());
+      wrapper = tv.group;
     } else {
-      const color =
-        compId === 'ldr-sensor'
-          ? 0xf4a261
-          : compId === 'piezo-buzzer'
-          ? 0x22252a
-          : 0x264653;
-      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.15 });
-      this.ownedDisposables.push(() => mat.dispose());
-      const cyl = new THREE.Mesh(
-        getSharedGeometry('sc-gen-cyl', () => new THREE.CylinderGeometry(0.8, 0.8, 1.45, 24)),
-        mat
-      );
-      cyl.position.y = 0.85;
-      cyl.castShadow = true;
-      wrapper.add(cyl);
+      wrapper = createBatteryMesh();
     }
 
-    wrapper.scale.set(1.25, 1.25, 1.25);
+    // Hero scale so the single showcased component fills the stage nicely
+    wrapper.scale.setScalar(1.68);
     this.turntable.add(wrapper);
   }
 

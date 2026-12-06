@@ -115,7 +115,8 @@ function renderSymbolSvg(node: PlacedSchematicNode, comp: CircuitComponent, out?
   const { symbol, cx, cy, state } = node;
   const isFault = state === 'fault' || state === 'blown';
   const isActive = state === 'active';
-  const stroke = isFault ? '#d62828' : isActive ? '#1b7a6e' : '#231e1b';
+  const stroke = isFault ? '#ff5a3c' : isActive ? '#3fe0c5' : '#f2e4d4';
+  const bodyFill = '#241d19';
 
   switch (symbol) {
     case 'battery':
@@ -137,9 +138,9 @@ function renderSymbolSvg(node: PlacedSchematicNode, comp: CircuitComponent, out?
       return `
         <line x1="${cx - 38}" y1="${cy}" x2="${cx - 22}" y2="${cy}" stroke="${stroke}" stroke-width="2.5" />
         <line x1="${cx + 22}" y1="${cy}" x2="${cx + 38}" y2="${cy}" stroke="${stroke}" stroke-width="2.5" />
-        <circle cx="${cx - 22}" cy="${cy}" r="4.5" fill="#fffdf9" stroke="${stroke}" stroke-width="2.5" />
-        <circle cx="${cx + 22}" cy="${cy}" r="4.5" fill="#fffdf9" stroke="${stroke}" stroke-width="2.5" />
-        <line x1="${cx - 18}" y1="${cy}" x2="${bladeX2}" y2="${bladeY2}" stroke="${closed ? '#2a9d8f' : '#c94534'}" stroke-width="3.2" stroke-linecap="round" />
+        <circle cx="${cx - 22}" cy="${cy}" r="4.5" fill="${bodyFill}" stroke="${stroke}" stroke-width="2.5" />
+        <circle cx="${cx + 22}" cy="${cy}" r="4.5" fill="${bodyFill}" stroke="${stroke}" stroke-width="2.5" />
+        <line x1="${cx - 18}" y1="${cy}" x2="${bladeX2}" y2="${bladeY2}" stroke="${closed ? '#3fe0c5' : '#ff7a3d'}" stroke-width="3.2" stroke-linecap="round" />
       `;
     }
 
@@ -187,7 +188,7 @@ function renderSymbolSvg(node: PlacedSchematicNode, comp: CircuitComponent, out?
       return `
         ${bright > 0.08 || smoking ? `<circle cx="${cx}" cy="${cy}" r="${smoking ? 28 : 22 + bright * 8}" fill="${glowColor}" opacity="${smoking ? 0.34 : Math.min(0.45, 0.14 + bright * 0.28)}" />` : ''}
         <line x1="${cx - 38}" y1="${cy}" x2="${cx - 14}" y2="${cy}" stroke="${stroke}" stroke-width="2.5" />
-        <polygon points="${cx - 14},${cy - 14} ${cx - 14},${cy + 14} ${cx + 12},${cy}" fill="${bright > 0.08 ? glowColor : '#fffdf9'}" stroke="${stroke}" stroke-width="2.5" stroke-linejoin="round" />
+        <polygon points="${cx - 14},${cy - 14} ${cx - 14},${cy + 14} ${cx + 12},${cy}" fill="${bright > 0.08 ? glowColor : bodyFill}" stroke="${stroke}" stroke-width="2.5" stroke-linejoin="round" />
         <line x1="${cx + 12}" y1="${cy - 14}" x2="${cx + 12}" y2="${cy + 14}" stroke="${stroke}" stroke-width="3" />
         <line x1="${cx + 12}" y1="${cy}" x2="${cx + 38}" y2="${cy}" stroke="${stroke}" stroke-width="2.5" />
         <line x1="${cx + 2}" y1="${cy - 18}" x2="${cx + 14}" y2="${cy - 28}" stroke="${glowColor}" stroke-width="2" />
@@ -200,7 +201,7 @@ function renderSymbolSvg(node: PlacedSchematicNode, comp: CircuitComponent, out?
 
     case 'transistor':
       return `
-        <circle cx="${cx}" cy="${cy}" r="22" fill="${isActive ? 'rgba(42,157,143,0.16)' : '#fffdf9'}" stroke="${stroke}" stroke-width="2.2" />
+        <circle cx="${cx}" cy="${cy}" r="22" fill="${isActive ? 'rgba(63,224,197,0.16)' : bodyFill}" stroke="${stroke}" stroke-width="2.2" />
         <line x1="${cx - 38}" y1="${cy}" x2="${cx - 10}" y2="${cy}" stroke="${stroke}" stroke-width="2.4" />
         <line x1="${cx - 10}" y1="${cy - 12}" x2="${cx - 10}" y2="${cy + 12}" stroke="${stroke}" stroke-width="3.2" />
         <line x1="${cx - 10}" y1="${cy - 6}" x2="${cx + 10}" y2="${cy - 16}" stroke="${stroke}" stroke-width="2.4" />
@@ -214,8 +215,8 @@ function renderSymbolSvg(node: PlacedSchematicNode, comp: CircuitComponent, out?
       const spinning = (out?.motorRpm ?? 0) > 10;
       return `
         <line x1="${cx - 38}" y1="${cy}" x2="${cx - 22}" y2="${cy}" stroke="${stroke}" stroke-width="2.5" />
-        <circle cx="${cx}" cy="${cy}" r="22" fill="${spinning ? 'rgba(61,112,178,0.18)' : '#fffdf9'}" stroke="${spinning ? '#3d70b2' : stroke}" stroke-width="2.6" />
-        <text x="${cx}" y="${cy + 6}" text-anchor="middle" class="sch-motor-m" fill="${spinning ? '#2a5ea8' : stroke}">M</text>
+        <circle cx="${cx}" cy="${cy}" r="22" fill="${spinning ? 'rgba(100,223,223,0.16)' : bodyFill}" stroke="${spinning ? '#64dfdf' : stroke}" stroke-width="2.6" />
+        <text x="${cx}" y="${cy + 6}" text-anchor="middle" class="sch-motor-m" fill="${spinning ? '#7ff3df' : stroke}">M</text>
         <line x1="${cx + 22}" y1="${cy}" x2="${cx + 38}" y2="${cy}" stroke="${stroke}" stroke-width="2.5" />
       `;
     }
@@ -224,9 +225,9 @@ function renderSymbolSvg(node: PlacedSchematicNode, comp: CircuitComponent, out?
       const sounding = (out?.currentMa ?? 0) > 0.5;
       return `
         <line x1="${cx - 38}" y1="${cy}" x2="${cx - 16}" y2="${cy}" stroke="${stroke}" stroke-width="2.5" />
-        <path d="M ${cx - 16} ${cy + 8} A 16 16 0 0 1 ${cx + 16} ${cy + 8} Z" fill="${sounding ? 'rgba(42,157,143,0.22)' : '#fffdf9'}" stroke="${stroke}" stroke-width="2.5" />
+        <path d="M ${cx - 16} ${cy + 8} A 16 16 0 0 1 ${cx + 16} ${cy + 8} Z" fill="${sounding ? 'rgba(63,224,197,0.22)' : bodyFill}" stroke="${stroke}" stroke-width="2.5" />
         <line x1="${cx + 16}" y1="${cy}" x2="${cx + 38}" y2="${cy}" stroke="${stroke}" stroke-width="2.5" />
-        ${sounding ? `<path d="M ${cx - 10} ${cy - 14} Q ${cx} ${cy - 24} ${cx + 10} ${cy - 14}" fill="none" stroke="#3d70b2" stroke-width="2" />` : ''}
+        ${sounding ? `<path d="M ${cx - 10} ${cy - 14} Q ${cx} ${cy - 24} ${cx + 10} ${cy - 14}" fill="none" stroke="#64dfdf" stroke-width="2" />` : ''}
       `;
     }
 
@@ -234,7 +235,7 @@ function renderSymbolSvg(node: PlacedSchematicNode, comp: CircuitComponent, out?
       const blown = out?.visualEffect === 'fuse_blow';
       return `
         <line x1="${cx - 38}" y1="${cy}" x2="${cx - 22}" y2="${cy}" stroke="${stroke}" stroke-width="2.5" />
-        <rect x="${cx - 22}" y="${cy - 10}" width="44" height="20" rx="3" fill="${blown ? 'rgba(214,40,40,0.16)' : '#fffdf9'}" stroke="${blown ? '#d62828' : stroke}" stroke-width="2.4" />
+        <rect x="${cx - 22}" y="${cy - 10}" width="44" height="20" rx="3" fill="${blown ? 'rgba(255,90,60,0.2)' : bodyFill}" stroke="${blown ? '#ff5a3c' : stroke}" stroke-width="2.4" />
         ${
           blown
             ? `<line x1="${cx - 22}" y1="${cy}" x2="${cx - 6}" y2="${cy - 4}" stroke="#d62828" stroke-width="2.2" />
@@ -448,7 +449,7 @@ export function buildCircuitSchematic(
 
   const wiresSvg = routedWires
     .map((rw) => {
-      const wireStroke = graph.isShortCircuit ? '#d62828' : flowing ? '#2a9d8f' : '#574e46';
+      const wireStroke = graph.isShortCircuit ? '#ff5a3c' : flowing ? '#3fe0c5' : '#8a7c6e';
       const animDots =
         flowing && !opts.reducedMotion
           ? [0, 0.33, 0.66]
@@ -502,7 +503,7 @@ export function buildCircuitSchematic(
     <svg class="schematic-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${titleText}">
       <defs>
         <pattern id="sch-grid" width="24" height="24" patternUnits="userSpaceOnUse">
-          <path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(160,140,115,0.16)" stroke-width="1" />
+          <path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(255,214,170,0.07)" stroke-width="1" />
         </pattern>
       </defs>
       <rect x="0" y="0" width="${width}" height="${height}" fill="url(#sch-grid)" rx="14" />

@@ -1,97 +1,126 @@
-// Step 1 Demo Scene: A rounded illustrated cube resting on the warm toy workbench.
+// Home Hero Showcase Scene: A live, glowing interactive 3D circuit on the Warm Dusk Lab workbench.
 // Strictly obeys Rule 2 (init/setParam/update/dispose, zero DOM access) & Rule 4 (shared assets + disposal).
 
 import * as THREE from 'three';
 import type { LessonSceneModule, SceneContext } from './types.ts';
 import { createWorkbenchBase, getSharedGeometry, getSharedMaterial } from './sharedAssets.ts';
-
-function createRoundedBoxGeometry(width: number, height: number, depth: number, radius: number, smoothness = 4): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  const eps = 0.00001;
-  const r = radius - eps;
-  const w = width - radius * 2;
-  const h = height - radius * 2;
-
-  shape.absarc(-w / 2, -h / 2, r, Math.PI, Math.PI * 1.5, false);
-  shape.absarc(w / 2, -h / 2, r, Math.PI * 1.5, Math.PI * 2, false);
-  shape.absarc(w / 2, h / 2, r, 0, Math.PI * 0.5, false);
-  shape.absarc(-w / 2, h / 2, r, Math.PI * 0.5, Math.PI, false);
-
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: depth - radius * 2,
-    bevelEnabled: true,
-    bevelSegments: smoothness * 2,
-    steps: 1,
-    bevelSize: r,
-    bevelThickness: radius,
-    curveSegments: smoothness
-  });
-  geo.center();
-  return geo;
-}
+import {
+  createBatteryMesh,
+  createCurveWire,
+  createLedMesh,
+  createResistorMesh,
+  createSwitchMesh,
+  type LedVisual,
+  type ResistorVisual,
+  type WireVisual
+} from './partsFactory.ts';
 
 export class WorkbenchDemoScene implements LessonSceneModule {
   public readonly id = 'workbench-demo';
 
   private ctx: SceneContext | null = null;
   private root: THREE.Group | null = null;
-  private cube: THREE.Mesh | null = null;
-  private cubeMat: THREE.MeshStandardMaterial | null = null;
-  private elapsed = 0;
+  private resistor: ResistorVisual | null = null;
+  private led: LedVisual | null = null;
+  private wires: WireVisual[] = [];
+  private electronMesh: THREE.InstancedMesh | null = null;
+  private readonly maxElectrons = 24;
+  private phase = 0;
 
   public init(ctx: SceneContext): void {
     this.ctx = ctx;
     this.root = new THREE.Group();
     this.root.name = 'scene-workbench-demo';
-
-    // Warm cream toy workbench board
     this.root.add(createWorkbenchBase());
 
-    // Rounded illustrated demo cube on the workbench
-    const roundedGeo = getSharedGeometry('demo-rounded-cube', () =>
-      createRoundedBoxGeometry(2.2, 2.2, 2.2, 0.36, 4)
+    const scale = 1.26;
+
+    const bat = createBatteryMesh();
+    bat.position.set(-3.1, 0.1, 0.15);
+    bat.scale.setScalar(scale);
+    bat.userData.partId = 'bat1';
+    this.root.add(bat);
+
+    const sw = createSwitchMesh();
+    sw.setClosed(true);
+    sw.group.position.set(-0.95, 0.1, -1.6);
+    sw.group.scale.setScalar(scale);
+    sw.group.userData.partId = 'sw1';
+    this.root.add(sw.group);
+
+    this.resistor = createResistorMesh(330);
+    this.resistor.group.position.set(1.45, 0.1, -1.35);
+    this.resistor.group.scale.setScalar(scale);
+    this.resistor.group.userData.partId = 'r1';
+    this.root.add(this.resistor.group);
+
+    this.led = createLedMesh(0xff7a3d);
+    this.led.setState(1.05, 'none', ctx.lowPowerMode);
+    this.led.group.position.set(3.15, 0.1, 0.15);
+    this.led.group.scale.setScalar(scale);
+    this.led.group.userData.partId = 'led1';
+    this.root.add(this.led.group);
+
+    const batPos = new THREE.Vector3(-3.1 + 1.04 * scale, 0.28, 0.15 - 0.58 * scale);
+    const batNeg = new THREE.Vector3(-3.1 + 1.04 * scale, 0.28, 0.15 + 0.58 * scale);
+    const swIn = new THREE.Vector3(-0.95 - 1.14 * scale, 0.28, -1.6);
+    const swOut = new THREE.Vector3(-0.95 + 1.14 * scale, 0.28, -1.6);
+    const rA = new THREE.Vector3(1.45 - 1.4 * scale, 0.28, -1.35);
+    const rB = new THREE.Vector3(1.45 + 1.4 * scale, 0.28, -1.35);
+    const ledA = new THREE.Vector3(3.15 - 0.3 * scale, 0.28, 0.15);
+    const ledC = new THREE.Vector3(3.15 + 0.28 * scale, 0.28, 0.15);
+
+    this.wires.push(
+      createCurveWire(batPos, swIn, 0xe05a47),
+      createCurveWire(swOut, rA, 0xe05a47),
+      createCurveWire(rB, ledA, 0xffb347),
+      createCurveWire(ledC, batNeg, 0x3d70b2)
     );
-    this.cubeMat = new THREE.MeshStandardMaterial({
-      color: 0xe05a47,
-      roughness: 0.35,
-      metalness: 0.08
-    });
+    this.wires.forEach((w) => this.root!.add(w.mesh));
 
-    this.cube = new THREE.Mesh(roundedGeo, this.cubeMat);
-    this.cube.position.set(0, 1.35, 0);
-    this.cube.castShadow = true;
-    this.cube.receiveShadow = true;
+    const eGeo = getSharedGeometry('electron-sphere', () => new THREE.SphereGeometry(0.14, 10, 10));
+    const eMat = getSharedMaterial('electron-mat', () => new THREE.MeshBasicMaterial({ color: 0xffbe0b }));
+    this.electronMesh = new THREE.InstancedMesh(eGeo, eMat, this.maxElectrons);
+    this.electronMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.root.add(this.electronMesh);
+    this.syncElectrons();
 
-    // Subtle brass accent stud on top face for orientation readability
-    const stud = new THREE.Mesh(
-      getSharedGeometry('demo-cube-stud', () => new THREE.CylinderGeometry(0.42, 0.46, 0.24, 24)),
-      getSharedMaterial('demo-brass-mat', () =>
-        new THREE.MeshStandardMaterial({ color: 0xe9c46a, roughness: 0.28, metalness: 0.65 })
-      )
-    );
-    stud.position.y = 1.16;
-    stud.castShadow = true;
-    this.cube.add(stud);
-
-    this.root.add(this.cube);
     ctx.scene.add(this.root);
     ctx.requestRender();
   }
 
-  public setParam(name: string, value: number | boolean | string): void {
-    if (name === 'accentColor' && typeof value === 'string' && this.cubeMat) {
-      this.cubeMat.color.set(value);
-      this.ctx?.requestRender();
+  private syncElectrons(): void {
+    if (!this.electronMesh || this.wires.length === 0) return;
+    const dummy = new THREE.Object3D();
+    const active = this.ctx?.lowPowerMode ? 12 : this.maxElectrons;
+    for (let i = 0; i < this.maxElectrons; i++) {
+      if (i >= active) {
+        dummy.position.set(0, -20, 0);
+        dummy.scale.setScalar(0.001);
+      } else {
+        const wIdx = i % this.wires.length;
+        const perWire = Math.ceil(active / this.wires.length);
+        const slot = Math.floor(i / this.wires.length);
+        const t = (slot / perWire + this.phase) % 1;
+        dummy.position.copy(this.wires[wIdx].curve.getPointAt(t));
+        dummy.scale.setScalar(1.05);
+      }
+      dummy.updateMatrix();
+      this.electronMesh.setMatrixAt(i, dummy.matrix);
     }
+    this.electronMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  public setParam(_name: string, _value: number | boolean | string): void {
+    this.ctx?.requestRender();
   }
 
   public update(dt: number): boolean {
-    if (!this.ctx || !this.cube || this.ctx.reducedMotion) {
-      return false; // Render-on-demand: sleep when reducedMotion is enabled
+    if (!this.ctx || this.ctx.reducedMotion) {
+      return false;
     }
-    this.elapsed += dt;
-    this.cube.position.y = 1.35 + Math.sin(this.elapsed * 1.8) * 0.08;
-    this.cube.rotation.y = Math.sin(this.elapsed * 0.7) * 0.28;
+    this.phase = (this.phase + dt * 0.42) % 1;
+    this.syncElectrons();
     return true;
   }
 
@@ -99,9 +128,14 @@ export class WorkbenchDemoScene implements LessonSceneModule {
     if (this.root && this.ctx) {
       this.ctx.scene.remove(this.root);
     }
-    this.cubeMat?.dispose();
-    this.cubeMat = null;
-    this.cube = null;
+    this.resistor?.dispose();
+    this.led?.dispose();
+    this.wires.forEach((w) => w.dispose());
+    this.electronMesh?.dispose();
+    this.wires = [];
+    this.resistor = null;
+    this.led = null;
+    this.electronMesh = null;
     this.root = null;
     this.ctx = null;
   }

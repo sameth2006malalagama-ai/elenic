@@ -126,8 +126,8 @@ export class StageEngine {
     const height = this.container.clientHeight || window.innerHeight;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xf8f1e6);
-    this.scene.fog = new THREE.FogExp2(0xf8f1e6, 0.015);
+    this.scene.background = new THREE.Color(0x231c18);
+    this.scene.fog = new THREE.FogExp2(0x231c18, 0.016);
 
     this.camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
     this.syncCamera();
@@ -147,11 +147,11 @@ export class StageEngine {
     this.container.innerHTML = '';
     this.container.appendChild(this.renderer.domElement);
 
-    // Warm toy workbench lighting
-    const ambient = new THREE.AmbientLight(0xfff8eb, 1.35);
+    // Warm Dusk Lab studio lighting: warm tungsten desk lamp + cool teal lab rim light
+    const ambient = new THREE.AmbientLight(0xffe9cf, 1.08);
     this.scene.add(ambient);
 
-    this.keyLight = new THREE.DirectionalLight(0xfffcf5, 1.75);
+    this.keyLight = new THREE.DirectionalLight(0xfff3df, 2.05);
     this.keyLight.position.set(8, 16, 10);
     this.keyLight.castShadow = !this.lowPowerMode;
     this.keyLight.shadow.mapSize.set(1024, 1024);
@@ -164,13 +164,13 @@ export class StageEngine {
     this.keyLight.shadow.bias = -0.001;
     this.scene.add(this.keyLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xfde8cd, 0.65);
+    this.fillLight = new THREE.DirectionalLight(0x64dfdf, 0.72);
     this.fillLight.position.set(-9, 8, -7);
     this.fillLight.visible = !this.lowPowerMode;
     this.scene.add(this.fillLight);
 
     // Bidirectional highlight ring (highlights matching 3D part when hovering/tapping a schematic symbol)
-    this.highlightRingMat = new THREE.MeshBasicMaterial({ color: 0x2a9d8f, transparent: true, opacity: 0.9 });
+    this.highlightRingMat = new THREE.MeshBasicMaterial({ color: 0x3fe0c5, transparent: true, opacity: 0.92 });
     this.highlightRing = new THREE.Mesh(new THREE.TorusGeometry(1.32, 0.08, 12, 32), this.highlightRingMat);
     this.highlightRing.rotation.x = Math.PI / 2;
     this.highlightRing.visible = false;

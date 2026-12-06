@@ -863,13 +863,13 @@ function bootstrap(): void {
         pts.push(`${x1},${yHigh}`);
       }
       fills.push(
-        `<rect x="${x0}" y="${yHigh}" width="${(periodW * duty).toFixed(1)}" height="${yLow - yHigh}" fill="rgba(42,157,143,0.18)" />`
+        `<rect x="${x0}" y="${yHigh}" width="${(periodW * duty).toFixed(1)}" height="${yLow - yHigh}" fill="rgba(63,224,197,0.16)" />`
       );
     }
 
     return `
       <div class="pwm-scope-head">
-        <span class="pwm-scope-title">PWM Pulse Waveform</span>
+        <span class="pwm-scope-title">⚡ PWM Oscilloscope</span>
         <div class="pwm-scope-metrics">
           <span>Duty: <code>${clamped}%</code></span>
           <span>Vavg: <code>${vAvg} V</code></span>
@@ -877,14 +877,14 @@ function bootstrap(): void {
         </div>
       </div>
       <svg class="pwm-scope-svg" viewBox="0 0 270 72" role="img" aria-label="PWM square wave at ${clamped}% duty cycle, average voltage ${vAvg} volts">
-        <line x1="9" y1="${yHigh}" x2="261" y2="${yHigh}" stroke="#e2d7c5" stroke-dasharray="3 3" stroke-width="1" />
-        <line x1="9" y1="${yLow}" x2="261" y2="${yLow}" stroke="#d8cbb8" stroke-width="1.2" />
+        <line x1="9" y1="${yHigh}" x2="261" y2="${yHigh}" stroke="rgba(63,224,197,0.22)" stroke-dasharray="3 3" stroke-width="1" />
+        <line x1="9" y1="${yLow}" x2="261" y2="${yLow}" stroke="rgba(255,214,170,0.24)" stroke-width="1.2" />
         ${fills.join('')}
-        <polyline fill="none" stroke="#2a9d8f" stroke-width="2.6" stroke-linejoin="round" points="${pts.join(' ')}" />
-        <line x1="9" y1="${yAvg.toFixed(1)}" x2="261" y2="${yAvg.toFixed(1)}" stroke="#d98a2b" stroke-dasharray="5 3" stroke-width="1.6" />
-        <text x="12" y="11" font-size="8.5" fill="#6d6257" font-family="monospace">9V ON</text>
-        <text x="12" y="69" font-size="8.5" fill="#6d6257" font-family="monospace">0V OFF</text>
-        <text x="206" y="${Math.max(12, yAvg - 3).toFixed(1)}" font-size="8.5" font-weight="700" fill="#c06c18" font-family="monospace">Vavg ${vAvg}V</text>
+        <polyline fill="none" stroke="#3fe0c5" stroke-width="2.6" stroke-linejoin="round" points="${pts.join(' ')}" />
+        <line x1="9" y1="${yAvg.toFixed(1)}" x2="261" y2="${yAvg.toFixed(1)}" stroke="#ffb347" stroke-dasharray="5 3" stroke-width="1.6" />
+        <text x="12" y="11" font-size="8.5" fill="#9ff5e6" font-family="monospace">9V ON</text>
+        <text x="12" y="69" font-size="8.5" fill="#a8988a" font-family="monospace">0V OFF</text>
+        <text x="202" y="${Math.max(12, yAvg - 3).toFixed(1)}" font-size="8.5" font-weight="700" fill="#ffb347" font-family="monospace">Vavg ${vAvg}V</text>
       </svg>
     `;
   }
@@ -1239,7 +1239,7 @@ function bootstrap(): void {
           .join('')}
         ${
           lesson.wrongMomentKey
-            ? `<button type="button" id="btn-trigger-overload" class="btn" style="border-color:#e05a47;color:#c94534;">🔥 ${t('controls.makeItWrongBtn')}</button>`
+            ? `<button type="button" id="btn-trigger-overload" class="btn btn-danger">🔥 ${t('controls.makeItWrongBtn')}</button>`
             : ''
         }
         ${
@@ -1274,17 +1274,17 @@ function bootstrap(): void {
     let tabBody = '';
     if (route.section === 'overview') {
       tabBody = `
-        <p><strong>${t(lesson.hookKey)}</strong></p>
-        <div class="lesson-box"><strong>${t('lesson.analogyLabel')}:</strong> ${t(lesson.tabs.overviewKey)}</div>
+        <p class="lesson-hook-lead"><strong>${t(lesson.hookKey)}</strong></p>
+        <div class="lesson-box lesson-box-analogy"><strong>💡 ${t('lesson.analogyLabel')}:</strong> ${t(lesson.tabs.overviewKey)}</div>
         ${
           lesson.wrongMomentKey
-            ? `<div class="lesson-box" style="background:${params.triggeredFault ? '#e4f6f3' : '#fde9e5'};border-color:${params.triggeredFault ? '#2a9d8f' : '#e05a47'};">
-                 <strong>${t('lesson.wrongMomentLabel')}:</strong> ${params.triggeredFault ? t('lesson.wrongMomentDone') : t(lesson.wrongMomentKey)}
+            ? `<div class="lesson-box ${params.triggeredFault ? 'lesson-box-rescued' : 'lesson-box-wrong'}">
+                 <strong>🔥 ${t('lesson.wrongMomentLabel')}:</strong> ${params.triggeredFault ? t('lesson.wrongMomentDone') : t(lesson.wrongMomentKey)}
                </div>`
             : ''
         }
-        <div class="lesson-box"><strong>${t('lesson.taskLabel')}:</strong> ${t(lesson.taskKey)}</div>
-        <p><strong>${t('lesson.recapLabel')}:</strong> ${t(lesson.recapKey)}</p>
+        <div class="lesson-box lesson-box-task"><strong>🎯 ${t('lesson.taskLabel')}:</strong> ${t(lesson.taskKey)}</div>
+        <p class="lesson-recap-line"><strong>📌 ${t('lesson.recapLabel')}:</strong> ${t(lesson.recapKey)}</p>
       `;
     } else if (route.section === 'parts') {
       tabBody = `
@@ -1338,11 +1338,11 @@ function bootstrap(): void {
                  </div>`
               : curr
               ? `<p style="margin:0 0 8px;font-weight:700;">Question ${quizState.currentIndex + 1}/${total}: ${curr.prompt}</p>
-                 ${quizState.usedHintOnCurrent ? `<p style="margin:0 0 8px;color:#855100;">💡 Hint: ${curr.hint} (Pulsing ring shown on 3D board — no point on this question)</p>` : ''}
-                 ${quizState.lastFeedback ? `<p style="margin:0 0 8px;font-weight:700;color:${quizState.lastFeedbackKind === 'wrong' ? '#c94534' : '#14594f'};">${quizState.lastFeedback}</p>` : ''}
+                 ${quizState.usedHintOnCurrent ? `<p class="hint-text">💡 Hint: ${curr.hint} (Pulsing ring shown on 3D board — no point on this question)</p>` : ''}
+                 ${quizState.lastFeedback ? `<p class="${quizState.lastFeedbackKind === 'wrong' ? 'feedback-err' : 'feedback-ok'}">${quizState.lastFeedback}</p>` : ''}
                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                    <button type="button" id="btn-quiz-hint" class="btn">💡 Show 3D Hint</button>
-                   <span style="font-size:11.5px;color:#7a6f64;">Click part on 3D model or pick via keyboard:</span>
+                   <span class="muted-note">Click part on 3D model or pick via keyboard:</span>
                    ${quizState.targets
                      .map((tg) => `<button type="button" class="btn" data-quiz-pick="${tg.partId}">${tg.label}</button>`)
                      .join('')}
@@ -1370,7 +1370,7 @@ function bootstrap(): void {
               ? `<div class="celebrate-banner" role="status"><strong>✓ Assembly Complete!</strong><span>Every component snapped cleanly onto its footprint and wires reconnected!</span></div>`
               : `<p style="margin:0 0 6px;font-size:12.5px;">Drag any part from the tray onto its glowing 3D footprint (mouse/touch), or tap/keyboard-select a part and snap it to its slot.</p>`
           }
-          ${assemblyState.lastFeedback ? `<p style="margin:0 0 6px;font-size:12px;font-weight:700;color:#14594f;">${assemblyState.lastFeedback}</p>` : ''}
+          ${assemblyState.lastFeedback ? `<p class="feedback-ok">${assemblyState.lastFeedback}</p>` : ''}
           <div class="tray-grid">
             ${assemblyState.parts
               .map((pt) => {
@@ -1595,52 +1595,75 @@ function bootstrap(): void {
   }
 
   function renderSettingsPage(): void {
+    const doneCount = state.progress.completedLessonIds.length;
     pageOverlay.innerHTML = `
-      <div class="setting-row">
-        <div>
-          <strong>${t('settings.languageTitle')}</strong>
-          <p>${t('settings.languageDesc')}</p>
-        </div>
-        <select id="settings-lang-select" class="btn" aria-label="${t('settings.languageTitle')}">
-          ${SUPPORTED_LOCALES.map(
-            (loc) => `<option value="${loc.code}" ${loc.code === state.language ? 'selected' : ''}>${loc.nativeName}</option>`
-          ).join('')}
-        </select>
+      <div class="settings-layout">
+        <section class="settings-section" aria-label="Display and Accessibility">
+          <h2 class="settings-section-title">Preferences &amp; Accessibility</h2>
+          <div class="settings-group">
+            <div class="setting-row">
+              <div class="setting-copy">
+                <strong>🌐 ${t('settings.languageTitle')}</strong>
+                <p>${t('settings.languageDesc')}</p>
+              </div>
+              <select id="settings-lang-select" class="btn settings-select" aria-label="${t('settings.languageTitle')}">
+                ${SUPPORTED_LOCALES.map(
+                  (loc) => `<option value="${loc.code}" ${loc.code === state.language ? 'selected' : ''}>${loc.nativeName}</option>`
+                ).join('')}
+              </select>
+            </div>
+
+            <label class="setting-row" for="chk-reduced-motion">
+              <div class="setting-copy">
+                <strong>✨ ${t('settings.reducedMotion')}</strong>
+                <p>${t('settings.reducedMotionDesc')}</p>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="chk-reduced-motion" ${state.settings.reducedMotion ? 'checked' : ''} />
+                <span class="toggle-track" aria-hidden="true"></span>
+              </span>
+            </label>
+
+            <label class="setting-row" for="chk-low-power">
+              <div class="setting-copy">
+                <strong>🔋 ${t('settings.lowPowerMode')}</strong>
+                <p>${t('settings.lowPowerModeDesc')}</p>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="chk-low-power" ${state.settings.lowPowerMode ? 'checked' : ''} />
+                <span class="toggle-track" aria-hidden="true"></span>
+              </span>
+            </label>
+          </div>
+        </section>
+
+        <section class="settings-section" aria-label="Progress and Data Backup">
+          <h2 class="settings-section-title">Progress &amp; Local Backup (${doneCount}/${LESSONS.length} completed)</h2>
+          <div class="settings-group">
+            <div class="setting-row">
+              <div class="setting-copy">
+                <strong>💾 ${t('settings.backupHeading')}</strong>
+                <p>Download a portable JSON backup of your completed lessons and settings, or restore one anytime.</p>
+              </div>
+              <div class="setting-actions">
+                <button type="button" id="btn-export-json" class="btn btn-primary">${t('settings.exportJson')}</button>
+                <button type="button" id="btn-import-json" class="btn">${t('settings.importJson')}</button>
+                <input type="file" id="input-import-file" accept="application/json,.json" hidden />
+              </div>
+            </div>
+
+            <div class="setting-row setting-row-danger">
+              <div class="setting-copy">
+                <strong>⚠ Reset Workbench State</strong>
+                <p>Clear completed lessons, quiz scores, and saved preferences on this browser.</p>
+              </div>
+              <button type="button" id="btn-reset-progress" class="btn btn-danger">${t('settings.resetProgress')}</button>
+            </div>
+          </div>
+        </section>
+
+        ${settingsFeedback ? `<div class="settings-feedback ${settingsFeedbackError ? 'error' : ''}" role="status">${settingsFeedback}</div>` : ''}
       </div>
-
-      <label class="setting-row">
-        <div>
-          <strong>${t('settings.reducedMotion')}</strong>
-          <p>${t('settings.reducedMotionDesc')}</p>
-        </div>
-        <input type="checkbox" id="chk-reduced-motion" ${state.settings.reducedMotion ? 'checked' : ''} />
-      </label>
-
-      <label class="setting-row">
-        <div>
-          <strong>${t('settings.lowPowerMode')}</strong>
-          <p>${t('settings.lowPowerModeDesc')}</p>
-        </div>
-        <input type="checkbox" id="chk-low-power" ${state.settings.lowPowerMode ? 'checked' : ''} />
-      </label>
-
-      <div class="setting-row">
-        <div>
-          <strong>${t('settings.backupHeading')}</strong>
-          <p>Download or restore your completed lessons and preferences.</p>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" id="btn-export-json" class="btn">${t('settings.exportJson')}</button>
-          <button type="button" id="btn-import-json" class="btn">${t('settings.importJson')}</button>
-          <input type="file" id="input-import-file" accept="application/json,.json" hidden />
-        </div>
-      </div>
-
-      <div class="lesson-actions">
-        <button type="button" id="btn-reset-progress" class="btn">${t('settings.resetProgress')}</button>
-      </div>
-
-      ${settingsFeedback ? `<div class="settings-feedback ${settingsFeedbackError ? 'error' : ''}" role="status">${settingsFeedback}</div>` : ''}
     `;
 
     document.getElementById('settings-lang-select')?.addEventListener('change', (e) => {
@@ -1988,7 +2011,7 @@ function bootstrap(): void {
       <div class="wire-list">
         ${
           snap.wires.length === 0
-            ? `<span style="font-size:12px;color:#7a6f64;">No wires placed yet.</span>`
+            ? `<span class="muted-note">No wires placed yet.</span>`
             : snap.wires
                 .map(
                   (w) =>
@@ -2405,12 +2428,69 @@ function bootstrap(): void {
         navigate({ page: 'sandbox', lessonSlug: route.lessonSlug, section: 'overview' })
       );
     } else if (route.page === 'home') {
+      const doneCount = state.progress.completedLessonIds.length;
+      const resumeLesson = getLessonBySlug(state.progress.lastLessonSlug) ?? LESSONS[0];
       pageOverlay.innerHTML = `
-        <p>${t('home.body')}</p>
-        <button type="button" id="btn-start-lesson" class="btn btn-primary">${t('home.startCta')} →</button>
+        <div class="home-hero">
+          <div class="hero-eyebrow"><span class="hero-pulse-dot" aria-hidden="true"></span> LIVE 3D ELECTRONICS WORKBENCH</div>
+          <p class="hero-lead">${t('home.body')}</p>
+
+          <div class="hero-cta-row">
+            <button type="button" id="btn-start-lesson" class="btn btn-primary hero-cta-main">
+              ${doneCount > 0 ? `Continue: ${resumeLesson.order}. ${t(resumeLesson.titleKey)} →` : `${t('home.startCta')} →`}
+            </button>
+            <button type="button" id="btn-home-sandbox" class="btn">⚡ Free Build Lab</button>
+          </div>
+
+          <div class="hero-stats-grid" aria-label="Curriculum Highlights">
+            <div class="hero-stat-card">
+              <strong>${LESSONS.length}</strong>
+              <span>Hands-On Lessons</span>
+            </div>
+            <div class="hero-stat-card">
+              <strong>${COMPONENT_CATALOG.length}</strong>
+              <span>3D Parts Library</span>
+            </div>
+            <div class="hero-stat-card">
+              <strong>${doneCount}/${LESSONS.length}</strong>
+              <span>Your Progress</span>
+            </div>
+          </div>
+
+          <div class="hero-quick-grid">
+            <button type="button" class="hero-feature-card" data-home-jump="ch1">
+              <div class="hero-feature-head"><span class="hero-feature-icon">🔋</span> <strong>Electricity Basics</strong> <span class="hero-arrow">→</span></div>
+              <span>Voltage, closed loops, Ohm’s Law &amp; safe LEDs</span>
+            </button>
+            <button type="button" class="hero-feature-card" data-home-jump="ch4">
+              <div class="hero-feature-head"><span class="hero-feature-icon">⚙️</span> <strong>Sensors &amp; Actuators</strong> <span class="hero-arrow">→</span></div>
+              <span>LDR night-lights, DC motors, fuses, sonar &amp; servos</span>
+            </button>
+            <button type="button" class="hero-feature-card" data-home-jump="sandbox">
+              <div class="hero-feature-head"><span class="hero-feature-icon">🧪</span> <strong>Sandbox &amp; Code</strong> <span class="hero-arrow">→</span></div>
+              <span>Wire custom circuits, guided missions &amp; live JS sketches</span>
+            </button>
+            <button type="button" class="hero-feature-card" data-home-jump="components">
+              <div class="hero-feature-head"><span class="hero-feature-icon">🔍</span> <strong>3D Turntable Specs</strong> <span class="hero-arrow">→</span></div>
+              <span>Inspect &amp; compare every procedural component side-by-side</span>
+            </button>
+          </div>
+        </div>
       `;
       document.getElementById('btn-start-lesson')?.addEventListener('click', () => {
-        navigate({ page: 'lesson', lessonSlug: state.progress.lastLessonSlug, section: 'overview' });
+        navigate({ page: 'lesson', lessonSlug: resumeLesson.slug, section: 'overview' });
+      });
+      document.getElementById('btn-home-sandbox')?.addEventListener('click', () => {
+        navigate({ page: 'sandbox', lessonSlug: route.lessonSlug, section: 'overview' });
+      });
+      pageOverlay.querySelectorAll<HTMLButtonElement>('[data-home-jump]').forEach((card) => {
+        card.addEventListener('click', () => {
+          const target = card.dataset.homeJump;
+          if (target === 'ch1') navigate({ page: 'lesson', lessonSlug: 'what-is-voltage', section: 'overview' });
+          else if (target === 'ch4') navigate({ page: 'lesson', lessonSlug: 'ldr-light-sensor', section: 'overview' });
+          else if (target === 'sandbox') navigate({ page: 'sandbox', lessonSlug: route.lessonSlug, section: 'overview' });
+          else if (target === 'components') navigate({ page: 'components', lessonSlug: route.lessonSlug, section: 'overview' });
+        });
       });
     }
   }

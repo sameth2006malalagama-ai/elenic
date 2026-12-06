@@ -81,6 +81,7 @@ function bootstrap(): void {
   let route: ParsedRoute = parseRoute(window.location.pathname, window.location.hash, LESSON_SLUGS);
   let viewMode: '3d' | 'schematic' = state.settings.viewMode;
   let highlightedPartId: string | null = null;
+  let pinnedSchematicPartId: string | null = null;
   let schZoom = 1;
   let schPanX = 0;
   let schPanY = 0;
@@ -366,10 +367,55 @@ function bootstrap(): void {
     }
   }
 
+  let lastSchematicNodeMeta = new Map<string, { title: string; detail: string }>();
+
+  function renderStageCallout(
+    callout: { title: string; detail: string; x: number; y: number; pinned: boolean } | null
+  ): void {
+    if (!callout || (route.page === 'lesson' && lessonPracticeMode === 'quiz')) {
+      stageCallout.hidden = true;
+      return;
+    }
+    const w = stageWrap.clientWidth || 320;
+    const h = stageWrap.clientHeight || 240;
+    const clampedX = Math.max(88, Math.min(w - 88, callout.x));
+    const clampedY = Math.max(54, Math.min(h - 24, callout.y));
+    stageCallout.style.left = `${clampedX}px`;
+    stageCallout.style.top = `${clampedY}px`;
+    stageCallout.classList.toggle('pinned', callout.pinned);
+    stageCallout.innerHTML = `
+      <strong class="stage-callout-title">${callout.title}</strong>
+      ${callout.detail ? `<span class="stage-callout-detail">${callout.detail}</span>` : ''}
+    `;
+    stageCallout.hidden = false;
+  }
+
+  function syncSchematicCallout(partId: string | null, pinned = false): void {
+    if (viewMode !== 'schematic' || !partId) {
+      if (viewMode === 'schematic') renderStageCallout(null);
+      return;
+    }
+    const meta = lastSchematicNodeMeta.get(partId);
+    const el = stageSchematic.querySelector<SVGGElement>(`.sch-part[data-part-id="${partId}"]`);
+    if (!meta || !el) {
+      renderStageCallout(null);
+      return;
+    }
+    const wrapRect = stageWrap.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    const x = elRect.left - wrapRect.left + elRect.width / 2;
+    const y = elRect.top - wrapRect.top + 8;
+    renderStageCallout({ title: meta.title, detail: meta.detail, x, y, pinned });
+  }
+
   function applySchematicTransform(): void {
     const vp = stageSchematic.querySelector<HTMLElement>('.schematic-viewport');
     if (vp) {
       vp.style.transform = `translate(${schPanX}px, ${schPanY}px) scale(${schZoom})`;
+    }
+    const activeId = pinnedSchematicPartId ?? highlightedPartId;
+    if (activeId) {
+      syncSchematicCallout(activeId, Boolean(pinnedSchematicPartId));
     }
   }
 
@@ -401,6 +447,9 @@ function bootstrap(): void {
     });
 
     if (!doc.valid) {
+      lastSchematicNodeMeta.clear();
+      pinnedSchematicPartId = null;
+      renderStageCallout(null);
       stageSchematic.innerHTML = `
         <div class="schematic-empty-card" role="status">
           <h2>Schematic View</h2>
@@ -409,6 +458,20 @@ function bootstrap(): void {
       `;
       return;
     }
+
+    lastSchematicNodeMeta = new Map(
+      doc.nodes.map((n) => {
+        const stateTag =
+          n.state === 'blown'
+            ? ' • BLOWN'
+            : n.state === 'fault'
+            ? ' • OVERLOAD'
+            : n.state === 'active'
+            ? ' • Active'
+            : '';
+        return [n.id, { title: n.label, detail: `${n.valueText}${stateTag}` }];
+      })
+    );
 
     stageSchematic.innerHTML = `
       <div class="schematic-viewport" style="transform:translate(${schPanX}px,${schPanY}px) scale(${schZoom})">
@@ -438,27 +501,50 @@ function bootstrap(): void {
     stageSchematic.querySelectorAll<SVGGElement>('.sch-part[data-part-id]').forEach((el) => {
       const pid = el.dataset.partId ?? null;
       const setHover = (active: boolean) => {
-        highlightedPartId = active ? pid : null;
+        highlightedPartId = active ? pid : pinnedSchematicPartId;
         stage.setHighlightedPart(highlightedPartId);
         stageSchematic.querySelectorAll<SVGGElement>('.sch-part').forEach((n) => {
           n.classList.toggle('highlighted', n.dataset.partId === highlightedPartId);
         });
+        syncSchematicCallout(highlightedPartId, Boolean(pinnedSchematicPartId && !active));
       };
       el.addEventListener('pointerenter', () => setHover(true));
       el.addEventListener('pointerleave', () => setHover(false));
       el.addEventListener('focus', () => setHover(true));
       el.addEventListener('blur', () => setHover(false));
-      el.addEventListener('click', () => {
-        const nextId = highlightedPartId === pid ? null : pid;
+      el.addEventListener('click', (evt) => {
+        evt.stopPropagation();
+        const nextId = pinnedSchematicPartId === pid ? null : pid;
+        pinnedSchematicPartId = nextId;
         highlightedPartId = nextId;
         stage.setHighlightedPart(nextId);
         stageSchematic.querySelectorAll<SVGGElement>('.sch-part').forEach((n) => {
           n.classList.toggle('highlighted', n.dataset.partId === highlightedPartId);
         });
+        syncSchematicCallout(nextId, Boolean(nextId));
         if (nextId) announce(`Highlighted ${el.getAttribute('aria-label') ?? nextId}`);
       });
     });
+
+    // Keep pinned/hovered schematic callout live-synced when sliders/toggles re-render the schematic
+    const activeId = pinnedSchematicPartId ?? highlightedPartId;
+    if (activeId && lastSchematicNodeMeta.has(activeId)) {
+      syncSchematicCallout(activeId, Boolean(pinnedSchematicPartId));
+    } else if (viewMode === 'schematic') {
+      renderStageCallout(null);
+    }
   }
+
+  stageSchematic.addEventListener('click', (e) => {
+    if (viewMode !== 'schematic') return;
+    if (!(e.target as HTMLElement).closest('.sch-part') && !(e.target as HTMLElement).closest('button')) {
+      pinnedSchematicPartId = null;
+      highlightedPartId = null;
+      stage.setHighlightedPart(null);
+      stageSchematic.querySelectorAll<SVGGElement>('.sch-part').forEach((n) => n.classList.remove('highlighted'));
+      renderStageCallout(null);
+    }
+  });
 
   function syncViewModeVisuals(): void {
     const isSchematic = viewMode === 'schematic';
@@ -664,12 +750,8 @@ function bootstrap(): void {
       }
     },
     onPartHover: (partId) => {
+      if (viewMode === 'schematic') return;
       highlightedPartId = partId;
-      if (viewMode === 'schematic') {
-        stageSchematic.querySelectorAll<SVGGElement>('.sch-part').forEach((n) => {
-          n.classList.toggle('highlighted', n.dataset.partId === partId);
-        });
-      }
     },
     onFootprintClick: (footprintPartId) => {
       if (route.page === 'lesson' && lessonPracticeMode === 'assemble' && assemblyState) {
@@ -680,22 +762,9 @@ function bootstrap(): void {
       }
     },
     onCalloutChange: (callout) => {
-      if (!callout || (route.page === 'lesson' && lessonPracticeMode === 'quiz')) {
-        stageCallout.hidden = true;
-        return;
-      }
-      const w = stageWrap.clientWidth || 320;
-      const h = stageWrap.clientHeight || 240;
-      const clampedX = Math.max(88, Math.min(w - 88, callout.x));
-      const clampedY = Math.max(54, Math.min(h - 24, callout.y));
-      stageCallout.style.left = `${clampedX}px`;
-      stageCallout.style.top = `${clampedY}px`;
-      stageCallout.classList.toggle('pinned', callout.pinned);
-      stageCallout.innerHTML = `
-        <strong class="stage-callout-title">${callout.title}</strong>
-        ${callout.detail ? `<span class="stage-callout-detail">${callout.detail}</span>` : ''}
-      `;
-      stageCallout.hidden = false;
+      // In Schematic view, the popup is driven by the 2D schematic symbols instead of the hidden 3D canvas
+      if (viewMode === 'schematic') return;
+      renderStageCallout(callout);
     }
   });
 

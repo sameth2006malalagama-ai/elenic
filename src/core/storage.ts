@@ -10,6 +10,7 @@ export interface PersistedSettings {
   soundEnabled: boolean;
   show3DLabels: boolean;
   controlsHintDismissed: boolean;
+  viewMode: '3d' | 'schematic';
 }
 
 export interface PersistedProgress {
@@ -34,7 +35,8 @@ export function createDefaultState(): ElenicState {
       lowPowerMode: false,
       soundEnabled: true,
       show3DLabels: true,
-      controlsHintDismissed: false
+      controlsHintDismissed: false,
+      viewMode: '3d'
     },
     progress: {
       completedLessonIds: [],
@@ -73,7 +75,8 @@ function sanitizeState(raw: unknown): ElenicState | null {
       lowPowerMode: Boolean(candidate.settings?.lowPowerMode ?? defaults.settings.lowPowerMode),
       soundEnabled: Boolean(candidate.settings?.soundEnabled ?? defaults.settings.soundEnabled),
       show3DLabels: Boolean(candidate.settings?.show3DLabels ?? defaults.settings.show3DLabels),
-      controlsHintDismissed: Boolean(candidate.settings?.controlsHintDismissed ?? defaults.settings.controlsHintDismissed)
+      controlsHintDismissed: Boolean(candidate.settings?.controlsHintDismissed ?? defaults.settings.controlsHintDismissed),
+      viewMode: candidate.settings?.viewMode === 'schematic' ? 'schematic' : '3d'
     },
     progress: {
       completedLessonIds: completedIds,

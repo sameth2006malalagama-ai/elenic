@@ -188,7 +188,7 @@ export class Ch23CircuitScene implements LessonSceneModule {
     } else if (name === 'capChargeRatio' && typeof value === 'number') {
       this.cap?.setChargeRatio(value);
     } else if (name === 'baseDrivePct' && typeof value === 'number') {
-      this.bjt?.setActive(value >= 45);
+      this.bjt?.setActive(value >= 20);
     } else if (name === 'dutyCyclePct' && typeof value === 'number') {
       this.dutyCycle = Math.max(0.05, Math.min(1, value / 100));
       if (this.variant === 'pwm-timer') {

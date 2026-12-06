@@ -26,6 +26,7 @@ import { SandboxSketchHost } from './core/sketchHost.ts';
 import { STARTER_SKETCHES, type FriendlyCodeError, type HardwareCommand } from './core/codeRunner.ts';
 import { BuildHistoryManager, GUIDED_MISSIONS, STARTER_TEMPLATES } from './core/buildMode.ts';
 import { buildSandboxShareUrl, decodeSandboxShare, extractShareTokenFromSearch } from './core/shareCodec.ts';
+import { buildCircuitSchematic } from './core/schematicRenderer.ts';
 import {
   createQuizState,
   requestQuizHint,
@@ -78,7 +79,11 @@ function bootstrap(): void {
     typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   let route: ParsedRoute = parseRoute(window.location.pathname, window.location.hash, LESSON_SLUGS);
-  let viewMode: '3d' | 'schematic' = '3d';
+  let viewMode: '3d' | 'schematic' = state.settings.viewMode;
+  let highlightedPartId: string | null = null;
+  let schZoom = 1;
+  let schPanX = 0;
+  let schPanY = 0;
   let sidebarVisible = window.innerWidth >= 1024;
   let panelCollapsed = false;
   let panelWidthPx = 400;
@@ -207,12 +212,23 @@ function bootstrap(): void {
       </header>
 
       <div class="workspace">
+        <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
         <aside id="chapter-sidebar" class="sidebar" aria-label="Lesson Sidebar" ${sidebarVisible ? '' : 'hidden'}></aside>
 
         <div id="stage-wrap" class="stage-wrap" aria-label="Interactive 3D Workbench Stage">
           <div id="stage-canvas" class="stage-canvas"></div>
+          <div id="stage-schematic" class="stage-schematic" aria-label="2D Circuit Schematic View"></div>
           <div id="stage-callout" class="stage-callout" role="status" hidden></div>
           <div id="telemetry-pill" class="telemetry-pill" aria-live="polite" hidden></div>
+
+          <div class="stage-fab-group" role="group" aria-label="3D Stage Quick Controls">
+            <button type="button" id="fab-view-toggle" class="stage-fab-btn" aria-label="${t('nav.viewSchematic')}" aria-pressed="false" title="${t('nav.viewSchematic')}">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 12h3l2-4 2 8 2-4h1"/></svg>
+            </button>
+            <button type="button" id="fab-reset-cam" class="stage-fab-btn" aria-label="${t('nav.resetCamera')}" title="${t('nav.resetCamera')}">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
+          </div>
 
           <div id="stage-fallback" class="overlay-card" hidden role="alert">
             <h2>${t('fallback.noWebglTitle')}</h2>
@@ -260,14 +276,18 @@ function bootstrap(): void {
 
   const stageWrap = document.getElementById('stage-wrap') as HTMLElement;
   const stageCanvas = document.getElementById('stage-canvas') as HTMLElement;
+  const stageSchematic = document.getElementById('stage-schematic') as HTMLElement;
   const stageCallout = document.getElementById('stage-callout') as HTMLElement;
   const panelResizer = document.getElementById('panel-resizer') as HTMLElement;
   const telemetryPill = document.getElementById('telemetry-pill') as HTMLElement;
   const stageFallback = document.getElementById('stage-fallback') as HTMLElement;
+  const drawerBackdrop = document.getElementById('drawer-backdrop') as HTMLElement;
   const sidebarEl = document.getElementById('chapter-sidebar') as HTMLElement;
   const btnSidebar = document.getElementById('btn-sidebar') as HTMLButtonElement;
   const btnViewToggle = document.getElementById('btn-view-toggle') as HTMLButtonElement;
   const btnResetCam = document.getElementById('btn-reset-cam') as HTMLButtonElement;
+  const fabViewToggle = document.getElementById('fab-view-toggle') as HTMLButtonElement;
+  const fabResetCam = document.getElementById('fab-reset-cam') as HTMLButtonElement;
   const selectLang = document.getElementById('select-language') as HTMLSelectElement;
   const controlsHint = document.getElementById('controls-hint') as HTMLElement;
   const btnDismissHint = document.getElementById('btn-dismiss-hint') as HTMLButtonElement;
@@ -310,18 +330,231 @@ function bootstrap(): void {
     pageOverlayCard.dataset.snap = mobileSnap;
     snapButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.snapTarget === mobileSnap)));
 
-    // Offset camera vertically on mobile so the 3D model stays centered ABOVE the bottom sheet
+    // Compute exact visible stage insets (viewport minus header/HUD, floating controls, and bottom sheet)
+    const isMobile = window.innerWidth <= 768;
+    drawerBackdrop.hidden = !(sidebarVisible && isMobile);
+
     if (webglAvailable && show3D) {
+      const stageH = Math.max(1, stageWrap.clientHeight || window.innerHeight - (isMobile ? 78 : 88));
+      const hudTop = !telemetryPill.hidden ? (isMobile ? 46 : 52) : 12;
+
       if (!isDesktop) {
-        const yShift = mobileSnap === 'peek' ? 0.04 : mobileSnap === 'half' ? 0.22 : 0.34;
-        stage.setViewOffset(0, yShift);
+        const sheetHeightPx =
+          mobileSnap === 'peek'
+            ? 74
+            : mobileSnap === 'half'
+            ? Math.round(stageH * (isMobile ? 0.48 : 0.46))
+            : Math.round(stageH * (isMobile ? 0.74 : 0.84));
+        stage.setVisibleInsets(
+          {
+            top: hudTop,
+            right: isMobile ? 58 : 16,
+            bottom: sheetHeightPx + 8,
+            left: 14
+          },
+          true
+        );
       } else {
-        // On desktop the 3D canvas occupies its own flex column (never behind the right panel), so (0, 0) centers it cleanly!
-        stage.setViewOffset(0, 0);
+        // On desktop the 3D stage occupies its own flex column (never behind the right panel)
+        stage.setVisibleInsets({ top: hudTop, right: 16, bottom: 16, left: 16 }, true);
       }
       stage.forceResize();
     }
+    if (viewMode === 'schematic') {
+      const sheetPad = !isDesktop && show3D ? (mobileSnap === 'peek' ? 80 : mobileSnap === 'half' ? Math.round((stageWrap.clientHeight || 600) * 0.48) : Math.round((stageWrap.clientHeight || 600) * 0.74)) : 12;
+      stageSchematic.style.paddingBottom = `${sheetPad}px`;
+    }
   }
+
+  function applySchematicTransform(): void {
+    const vp = stageSchematic.querySelector<HTMLElement>('.schematic-viewport');
+    if (vp) {
+      vp.style.transform = `translate(${schPanX}px, ${schPanY}px) scale(${schZoom})`;
+    }
+  }
+
+  function renderActiveSchematic(): void {
+    if (viewMode !== 'schematic') return;
+    const isReduced = state.settings.reducedMotion || Boolean(systemReducedMotion);
+
+    let netlist = null;
+    let simResult: StepResult | null = null;
+    let title = 'Circuit Schematic';
+
+    if (route.page === 'lesson') {
+      const lesson = getLessonBySlug(route.lessonSlug) ?? LESSONS[0];
+      const params = getLessonParams(lesson);
+      netlist = lesson.buildNetlist(params);
+      simResult = lastSimResult;
+      title = t(lesson.titleKey);
+    } else if (route.page === 'sandbox') {
+      const snap = buildHistory.getSnapshot();
+      netlist = snap;
+      simResult = buildRunResult ?? stepSimulation(snap, createSimulationState(), 0.05);
+      title = buildSubMode === 'mission' ? GUIDED_MISSIONS[activeMissionIdx]?.title ?? 'Guided Mission' : sandboxTitle;
+    }
+
+    const doc = buildCircuitSchematic(netlist, simResult, {
+      reducedMotion: isReduced,
+      highlightedPartId,
+      title
+    });
+
+    if (!doc.valid) {
+      stageSchematic.innerHTML = `
+        <div class="schematic-empty-card" role="status">
+          <h2>Schematic View</h2>
+          <p>${doc.emptyMessage ?? 'No schematic is available for this view yet.'}</p>
+        </div>
+      `;
+      return;
+    }
+
+    stageSchematic.innerHTML = `
+      <div class="schematic-viewport" style="transform:translate(${schPanX}px,${schPanY}px) scale(${schZoom})">
+        ${doc.svg}
+      </div>
+      <div class="schematic-zoom-bar" role="group" aria-label="Schematic Zoom Controls">
+        <button type="button" class="sch-zoom-btn" data-sch-zoom="in" aria-label="Zoom schematic in">+</button>
+        <button type="button" class="sch-zoom-btn" data-sch-zoom="out" aria-label="Zoom schematic out">−</button>
+        <button type="button" class="sch-zoom-btn" data-sch-zoom="reset" aria-label="Reset schematic zoom">1:1</button>
+      </div>
+    `;
+
+    stageSchematic.querySelectorAll<HTMLButtonElement>('[data-sch-zoom]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const action = btn.dataset.schZoom;
+        if (action === 'in') schZoom = Math.min(2.6, +(schZoom + 0.25).toFixed(2));
+        else if (action === 'out') schZoom = Math.max(0.65, +(schZoom - 0.25).toFixed(2));
+        else {
+          schZoom = 1;
+          schPanX = 0;
+          schPanY = 0;
+        }
+        applySchematicTransform();
+      });
+    });
+
+    stageSchematic.querySelectorAll<SVGGElement>('.sch-part[data-part-id]').forEach((el) => {
+      const pid = el.dataset.partId ?? null;
+      const setHover = (active: boolean) => {
+        highlightedPartId = active ? pid : null;
+        stage.setHighlightedPart(highlightedPartId);
+        stageSchematic.querySelectorAll<SVGGElement>('.sch-part').forEach((n) => {
+          n.classList.toggle('highlighted', n.dataset.partId === highlightedPartId);
+        });
+      };
+      el.addEventListener('pointerenter', () => setHover(true));
+      el.addEventListener('pointerleave', () => setHover(false));
+      el.addEventListener('focus', () => setHover(true));
+      el.addEventListener('blur', () => setHover(false));
+      el.addEventListener('click', () => {
+        const nextId = highlightedPartId === pid ? null : pid;
+        highlightedPartId = nextId;
+        stage.setHighlightedPart(nextId);
+        stageSchematic.querySelectorAll<SVGGElement>('.sch-part').forEach((n) => {
+          n.classList.toggle('highlighted', n.dataset.partId === highlightedPartId);
+        });
+        if (nextId) announce(`Highlighted ${el.getAttribute('aria-label') ?? nextId}`);
+      });
+    });
+  }
+
+  function syncViewModeVisuals(): void {
+    const isSchematic = viewMode === 'schematic';
+    stageCanvas.classList.toggle('view-hidden', isSchematic);
+    stageSchematic.classList.toggle('view-active', isSchematic);
+    stageSchematic.setAttribute('aria-hidden', String(!isSchematic));
+    if (isSchematic) {
+      stageCallout.hidden = true;
+      renderActiveSchematic();
+    }
+    syncLayoutAndCameraFraming();
+  }
+
+  // Pinch-to-zoom, wheel zoom, and drag-pan inside the 2D schematic view (works cleanly on phone & desktop)
+  let schPinchStart: number | null = null;
+  let schDragActive = false;
+  let schDragLast = { x: 0, y: 0 };
+
+  stageSchematic.addEventListener(
+    'wheel',
+    (e) => {
+      if (viewMode !== 'schematic') return;
+      e.preventDefault();
+      schZoom = Math.max(0.65, Math.min(2.6, +(schZoom - e.deltaY * 0.0015).toFixed(3)));
+      applySchematicTransform();
+    },
+    { passive: false }
+  );
+
+  stageSchematic.addEventListener('pointerdown', (e) => {
+    if (viewMode !== 'schematic' || (e.target as HTMLElement).closest('button')) return;
+    schDragActive = true;
+    schDragLast = { x: e.clientX, y: e.clientY };
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!schDragActive) return;
+    schPanX += e.clientX - schDragLast.x;
+    schPanY += e.clientY - schDragLast.y;
+    schDragLast = { x: e.clientX, y: e.clientY };
+    applySchematicTransform();
+  });
+
+  window.addEventListener('pointerup', () => {
+    schDragActive = false;
+  });
+
+  stageSchematic.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches.length === 2) {
+        schDragActive = false;
+        schPinchStart = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+      }
+    },
+    { passive: true }
+  );
+
+  stageSchematic.addEventListener(
+    'touchmove',
+    (e) => {
+      if (e.touches.length === 2 && schPinchStart !== null) {
+        const dist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        const factor = dist / Math.max(1, schPinchStart);
+        schPinchStart = dist;
+        schZoom = Math.max(0.65, Math.min(2.6, +(schZoom * factor).toFixed(3)));
+        applySchematicTransform();
+      }
+    },
+    { passive: true }
+  );
+
+  function closeMobileDrawer(): void {
+    sidebarVisible = false;
+    sidebarEl.hidden = true;
+    drawerBackdrop.hidden = true;
+    btnSidebar.setAttribute('aria-expanded', 'false');
+  }
+
+  drawerBackdrop.addEventListener('click', () => {
+    closeMobileDrawer();
+  });
+
+  fabViewToggle.addEventListener('click', () => {
+    btnViewToggle.click();
+  });
+
+  fabResetCam.addEventListener('click', () => {
+    btnResetCam.click();
+  });
 
   btnPanelMinimize.addEventListener('click', () => {
     panelCollapsed = !panelCollapsed;
@@ -424,8 +657,18 @@ function bootstrap(): void {
       }
     },
     onPartClick: (partId) => {
+      highlightedPartId = partId;
+      stage.setHighlightedPart(partId);
       if (route.page === 'lesson' && lessonPracticeMode === 'quiz' && quizState) {
         handleQuizPick(partId);
+      }
+    },
+    onPartHover: (partId) => {
+      highlightedPartId = partId;
+      if (viewMode === 'schematic') {
+        stageSchematic.querySelectorAll<SVGGElement>('.sch-part').forEach((n) => {
+          n.classList.toggle('highlighted', n.dataset.partId === partId);
+        });
       }
     },
     onFootprintClick: (footprintPartId) => {
@@ -503,6 +746,9 @@ function bootstrap(): void {
     stage.setParam('selectedPin', selectedPinRef ?? '');
     if (buildRunResult) {
       stage.setParam('simResultJson', JSON.stringify(buildRunResult));
+    }
+    if (viewMode === 'schematic') {
+      renderActiveSchematic();
     }
   }
 
@@ -635,26 +881,31 @@ function bootstrap(): void {
       pwmSlot.innerHTML = buildPwmWaveformMarkup(params.dutyCyclePct);
     }
 
-    // Update top Telemetry Pill
+    // Update top Telemetry Pill (compact single-line with coloured status dot on mobile)
     telemetryPill.hidden = false;
-    const statusText =
-      sim.faults.length > 0
-        ? `<span class="fault-tag">⚠ ${t('telemetry.statusFault')}</span>`
-        : !params.switchClosed
-        ? `<span>○ ${t('telemetry.statusOpen')}</span>`
-        : `<span>✓ ${t('telemetry.statusSafe')}</span>`;
+    const isCircuitOpen = !params.switchClosed || sim.totalCurrentMa <= 0.05;
+    const statusKind = sim.faults.length > 0 ? 'fault' : isCircuitOpen ? 'open' : 'safe';
+    const statusLabel =
+      statusKind === 'fault'
+        ? t('telemetry.statusFault')
+        : statusKind === 'open'
+        ? t('telemetry.statusOpen')
+        : t('telemetry.statusSafe');
 
     const pwmExtra =
       lesson.sceneId === 'ch3-pwm-timer'
-        ? `<span>Duty: <code>${params.dutyCyclePct}%</code></span>`
+        ? `<span class="hud-metric"><span class="hud-label">Duty:</span> <code>${params.dutyCyclePct}%</code></span>`
         : '';
 
     telemetryPill.innerHTML = `
-      <span>${t('telemetry.voltage')}: <code>${sim.supplyVoltageV.toFixed(1)} V</code></span>
-      <span>${t('telemetry.current')}: <code>${sim.totalCurrentMa.toFixed(1)} mA</code></span>
-      <span>${t('telemetry.power')}: <code>${sim.totalPowerMw.toFixed(0)} mW</code></span>
+      <span class="hud-status-wrap" title="${statusLabel}">
+        <span class="hud-status-dot ${statusKind}" role="img" aria-label="${statusLabel}"></span>
+        <span class="hud-status-text ${statusKind === 'fault' ? 'fault-tag' : ''}">${statusKind === 'fault' ? '⚠ ' : statusKind === 'open' ? '○ ' : '✓ '}${statusLabel}</span>
+      </span>
+      <span class="hud-metric"><span class="hud-label">${t('telemetry.voltage')}:</span> <code>${sim.supplyVoltageV.toFixed(1)}V</code></span>
+      <span class="hud-metric"><span class="hud-label">${t('telemetry.current')}:</span> <code>${sim.totalCurrentMa.toFixed(1)}mA</code></span>
+      <span class="hud-metric"><span class="hud-label">${t('telemetry.power')}:</span> <code>${sim.totalPowerMw.toFixed(0)}mW</code></span>
       ${pwmExtra}
-      ${statusText}
     `;
 
     // Auto-check the lesson's "Try It Yourself" task
@@ -668,6 +919,10 @@ function bootstrap(): void {
         renderSidebar();
         renderLessonPanel();
       }
+    }
+
+    if (viewMode === 'schematic') {
+      renderActiveSchematic();
     }
 
     return sim;
@@ -686,6 +941,7 @@ function bootstrap(): void {
       document.documentElement.style.setProperty('--accent', ch.accent);
       document.documentElement.style.setProperty('--accent-soft', ch.accentSoft);
       evaluateActiveLesson(false);
+      stage.fitToVisibleRect(true);
     } else if (route.page === 'sandbox') {
       if (activeSceneId !== 'build-workbench') {
         activeSceneId = 'build-workbench';
@@ -693,6 +949,7 @@ function bootstrap(): void {
       }
       telemetryPill.hidden = true;
       syncBuildScene();
+      stage.fitToVisibleRect(true);
     } else if (route.page === 'components') {
       if (selectedCatalogId) {
         if (activeSceneId !== 'component-showcase') {
@@ -700,6 +957,7 @@ function bootstrap(): void {
           stage.loadScene(new ComponentShowcaseScene());
         }
         stage.setParam('componentId', selectedCatalogId);
+        stage.fitToVisibleRect(true);
         const comp = getCatalogComponentById(selectedCatalogId);
         telemetryPill.hidden = false;
         telemetryPill.innerHTML = `
@@ -718,6 +976,9 @@ function bootstrap(): void {
       telemetryPill.hidden = true;
     } else {
       telemetryPill.hidden = true;
+    }
+    if (viewMode === 'schematic') {
+      renderActiveSchematic();
     }
   }
 
@@ -743,7 +1004,12 @@ function bootstrap(): void {
 
     const isSchematic = viewMode === 'schematic';
     btnViewToggle.setAttribute('aria-pressed', String(isSchematic));
-    btnViewToggle.textContent = isSchematic ? `⇄ ${t('nav.view3d')}` : `⇄ ${t('nav.viewSchematic')}`;
+    fabViewToggle.setAttribute('aria-pressed', String(isSchematic));
+    fabViewToggle.setAttribute('aria-label', isSchematic ? t('nav.view3d') : t('nav.viewSchematic'));
+    fabViewToggle.title = isSchematic ? t('nav.view3d') : t('nav.viewSchematic');
+    fabResetCam.setAttribute('aria-label', t('nav.resetCamera'));
+    fabResetCam.title = t('nav.resetCamera');
+    btnViewToggle.textContent = isSchematic ? `Schematic ⇄ 3D` : `3D ⇄ Schematic`;
     btnResetCam.textContent = `⌖ ${t('nav.resetCamera')}`;
     selectLang.value = state.language;
     footerCredit.textContent = t('app.footerCredit');
@@ -755,7 +1021,28 @@ function bootstrap(): void {
     const totalLessons = LESSONS.length;
     const pct = totalLessons > 0 ? Math.round((totalDone / totalLessons) * 100) : 0;
 
+    const drawerPages: { page: AppPage; label: string }[] = [
+      { page: 'home', label: t('nav.home') },
+      { page: 'lesson', label: t('nav.lessons') },
+      { page: 'sandbox', label: t('nav.sandbox') },
+      { page: 'components', label: t('nav.components') },
+      { page: 'reference', label: t('nav.reference') },
+      { page: 'settings', label: t('nav.settings') }
+    ];
+
     sidebarEl.innerHTML = `
+      <div class="drawer-mobile-head">
+        <strong>${t('sidebar.heading')}</strong>
+        <button type="button" id="btn-drawer-close" class="drawer-close-btn" aria-label="Close menu">✕</button>
+      </div>
+      <nav class="drawer-mobile-nav" aria-label="Mobile Navigation">
+        ${drawerPages
+          .map(
+            (item) =>
+              `<button type="button" class="drawer-nav-btn" data-drawer-page="${item.page}" ${route.page === item.page ? 'aria-current="page"' : ''}>${item.label}</button>`
+          )
+          .join('')}
+      </nav>
       <div class="sidebar-summary">
         <div class="sidebar-summary-row">
           <span>${t('sidebar.totalProgress')}</span>
@@ -806,12 +1093,25 @@ function bootstrap(): void {
       }).join('')}
     `;
 
+    document.getElementById('btn-drawer-close')?.addEventListener('click', () => {
+      closeMobileDrawer();
+    });
+
+    sidebarEl.querySelectorAll<HTMLButtonElement>('[data-drawer-page]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = btn.dataset.drawerPage as AppPage;
+        if (window.innerWidth <= 768) closeMobileDrawer();
+        navigate({ page: p, lessonSlug: state.progress.lastLessonSlug || LESSON_SLUGS[0], section: 'overview' });
+      });
+    });
+
     sidebarEl.querySelectorAll<HTMLAnchorElement>('.lesson-link').forEach((link) => {
       link.addEventListener('click', (e) => {
         e.preventDefault();
         const slug = link.dataset.lessonSlug;
         if (slug) {
           justCompletedLessonId = null;
+          if (window.innerWidth <= 768) closeMobileDrawer();
           navigate({ page: 'lesson', lessonSlug: slug, section: 'overview' });
         }
       });
@@ -1028,11 +1328,11 @@ function bootstrap(): void {
     }
 
     pageOverlay.innerHTML = `
+      ${lessonPracticeMode === 'live' ? `<div class="sheet-sticky-controls">${controlsHtml}</div>` : ''}
       ${practiceBarHtml}
       ${practiceSectionHtml}
       ${celebrateHtml}
       ${faultBannerHtml}
-      ${lessonPracticeMode === 'live' ? controlsHtml : ''}
       <div class="tab-bar" role="tablist" aria-label="Lesson Sections">
         ${tabs
           .map(
@@ -2051,6 +2351,7 @@ function bootstrap(): void {
     renderChromeLabels();
     renderSidebar();
     syncSceneForRoute();
+    syncViewModeVisuals();
     renderOverlay();
   }
 
@@ -2062,6 +2363,9 @@ function bootstrap(): void {
     }
     route = next;
     if (next.page === 'lesson') {
+      if (next.lessonSlug !== route.lessonSlug || next.page !== route.page) {
+        mobileSnap = 'half';
+      }
       state.progress.lastLessonSlug = next.lessonSlug;
       saveState(state);
     }
@@ -2084,15 +2388,20 @@ function bootstrap(): void {
   btnSidebar.addEventListener('click', () => {
     sidebarVisible = !sidebarVisible;
     sidebarEl.hidden = !sidebarVisible;
+    drawerBackdrop.hidden = !(sidebarVisible && window.innerWidth <= 768);
     btnSidebar.setAttribute('aria-expanded', String(sidebarVisible));
   });
 
   btnViewToggle.addEventListener('click', () => {
     viewMode = viewMode === '3d' ? 'schematic' : '3d';
-    const isSchematic = viewMode === 'schematic';
-    stageCanvas.style.visibility = isSchematic ? 'hidden' : 'visible';
+    state.settings.viewMode = viewMode;
+    saveState(state);
+    schZoom = 1;
+    schPanX = 0;
+    schPanY = 0;
+    syncViewModeVisuals();
     renderChromeLabels();
-    announce(isSchematic ? t('status.schematicMode') : t('status.stage3dMode'));
+    announce(viewMode === 'schematic' ? t('status.schematicMode') : t('status.stage3dMode'));
   });
 
   btnResetCam.addEventListener('click', () => {

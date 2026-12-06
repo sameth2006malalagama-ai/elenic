@@ -167,6 +167,7 @@ export class BuildWorkbenchScene implements LessonSceneModule {
     const holder = new THREE.Group();
     holder.position.set(x, 0.1, z);
     holder.scale.setScalar(1.12);
+    holder.userData.partId = comp.id;
 
     if (comp.type === 'battery') {
       holder.add(createBatteryMesh());

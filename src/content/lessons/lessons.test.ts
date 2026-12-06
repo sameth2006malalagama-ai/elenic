@@ -125,4 +125,75 @@ describe('Chapters 1–4 Lessons (1–17) Registry, Auto-Checks & Fault Moments'
     const p17 = makeParams({ switchClosed: true, servoAngle: 110 });
     expect(l17.checkTask(p17, stepSimulation(l17.buildNetlist(p17), createSimulationState()))).toBe(true);
   });
+
+  it('Transistor lesson: Base Trigger changes collector current, LED brightness, and HUD numbers across cutoff -> active -> saturation', () => {
+    const l7 = getLessonBySlug('transistor-switch')!;
+    const run = (baseDrivePct: number, resistanceOhms = 360) => {
+      const p = makeParams({ baseDrivePct, resistanceOhms });
+      return stepSimulation(l7.buildNetlist(p), createSimulationState());
+    };
+
+    const cutoff = run(10);
+    const lowActive = run(35);
+    const midActive = run(55);
+    const saturated = run(80);
+
+    // Cutoff -> 0 mA, LED dark, 0 mW HUD power
+    expect(cutoff.totalCurrentMa).toBe(0);
+    expect(cutoff.components['led1'].intensity).toBe(0);
+    expect(cutoff.totalPowerMw).toBe(0);
+
+    // Monotonic rise in collector current, LED brightness, and HUD power as Base Trigger increases
+    expect(lowActive.totalCurrentMa).toBeGreaterThan(0);
+    expect(midActive.totalCurrentMa).toBeGreaterThan(lowActive.totalCurrentMa);
+    expect(saturated.totalCurrentMa).toBeGreaterThan(midActive.totalCurrentMa);
+
+    expect(lowActive.components['led1'].intensity).toBeGreaterThan(0);
+    expect(midActive.components['led1'].intensity).toBeGreaterThan(lowActive.components['led1'].intensity);
+    expect(saturated.components['led1'].intensity).toBeGreaterThan(midActive.components['led1'].intensity);
+
+    expect(midActive.totalPowerMw).toBeGreaterThan(lowActive.totalPowerMw);
+    expect(saturated.totalPowerMw).toBeGreaterThan(midActive.totalPowerMw);
+    expect(saturated.supplyVoltageV).toBeCloseTo(9.0, 1);
+  });
+
+  it('Transistor lesson: Collector Load slider scales collector current, LED brightness, and HUD power inversely', () => {
+    const l7 = getLessonBySlug('transistor-switch')!;
+    const run = (resistanceOhms: number) => {
+      const p = makeParams({ baseDrivePct: 80, resistanceOhms });
+      return stepSimulation(l7.buildNetlist(p), createSimulationState());
+    };
+
+    const highLoad = run(600);
+    const midLoad = run(360);
+    const lowLoad = run(240);
+
+    expect(midLoad.totalCurrentMa).toBeGreaterThan(highLoad.totalCurrentMa);
+    expect(lowLoad.totalCurrentMa).toBeGreaterThan(midLoad.totalCurrentMa);
+
+    expect(midLoad.components['led1'].intensity).toBeGreaterThan(highLoad.components['led1'].intensity);
+    expect(lowLoad.components['led1'].intensity).toBeGreaterThanOrEqual(midLoad.components['led1'].intensity);
+
+    expect(midLoad.totalPowerMw).toBeGreaterThan(highLoad.totalPowerMw);
+    expect(lowLoad.totalPowerMw).toBeGreaterThan(midLoad.totalPowerMw);
+  });
+
+  it('Transistor lesson: Overload test shows visible fault state (smoke + heat) and clear fault message', () => {
+    const l7 = getLessonBySlug('transistor-switch')!;
+    const pOverload = makeParams({ baseDrivePct: 80, resistanceOhms: 80 });
+    const simOverload = stepSimulation(l7.buildNetlist(pOverload), createSimulationState());
+
+    expect(simOverload.faults.length).toBeGreaterThan(0);
+    expect(simOverload.components['led1'].visualEffect).toBe('smoke');
+    expect(simOverload.components['r1'].visualEffect).toBe('heat_glow');
+    expect(simOverload.faults[0].message.length).toBeGreaterThan(15);
+    expect(simOverload.faults[0].message).toMatch(/current|over|LED|mA|resistor/i);
+
+    // Recovering to a safe Collector Load resistor clears faults and completes the task
+    const pSafe = makeParams({ baseDrivePct: 80, resistanceOhms: 360, triggeredFault: true });
+    const simSafe = stepSimulation(l7.buildNetlist(pSafe), createSimulationState());
+    expect(simSafe.faults).toHaveLength(0);
+    expect(simSafe.components['led1'].visualEffect).toBe('none');
+    expect(l7.checkTask(pSafe, simSafe)).toBe(true);
+  });
 });

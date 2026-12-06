@@ -17,6 +17,13 @@ export interface StageCallout {
   pinned: boolean;
 }
 
+export interface StageVisibleInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
 export interface StageEngineOptions {
   container: HTMLElement;
   reducedMotion: boolean;
@@ -27,6 +34,7 @@ export interface StageEngineOptions {
   onPinClick?: (pinRef: string) => void;
   onWireClick?: (wireId: string) => void;
   onPartClick?: (partId: string) => void;
+  onPartHover?: (partId: string | null) => void;
   onFootprintClick?: (footprintPartId: string) => void;
   onCalloutChange?: (callout: StageCallout | null) => void;
 }
@@ -38,10 +46,13 @@ export class StageEngine {
   private onPinClickCb?: (pinRef: string) => void;
   private onWireClickCb?: (wireId: string) => void;
   private onPartClickCb?: (partId: string) => void;
+  private onPartHoverCb?: (partId: string | null) => void;
   private onFootprintClickCb?: (footprintPartId: string) => void;
   private onCalloutChangeCb?: (callout: StageCallout | null) => void;
   private hoveredCalloutObj: THREE.Object3D | null = null;
   private pinnedCalloutObj: THREE.Object3D | null = null;
+  private highlightRing: THREE.Mesh | null = null;
+  private highlightRingMat: THREE.MeshBasicMaterial | null = null;
   private lastHoverRaycast = 0;
   private renderer: THREE.WebGLRenderer | null = null;
   private scene: THREE.Scene | null = null;
@@ -73,7 +84,10 @@ export class StageEngine {
   private lastPointer = { x: 0, y: 0 };
   private pinchDist: number | null = null;
   private resizeObserver: ResizeObserver | null = null;
-  private viewOffset = { x: 0, y: 0 }; // Normalized viewport shift (-0.5..0.5) so model stays centered in visible area
+  private viewOffset = { x: 0, y: 0 }; // Current normalized viewport shift (-0.5..0.5)
+  private desiredViewOffset = { x: 0, y: 0 }; // Target normalized shift for smooth animated transitions
+  private visibleInsets: StageVisibleInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+  private maxZoomRadius = 48;
 
   constructor(opts: StageEngineOptions) {
     this.container = opts.container;
@@ -84,6 +98,7 @@ export class StageEngine {
     this.onPinClickCb = opts.onPinClick;
     this.onWireClickCb = opts.onWireClick;
     this.onPartClickCb = opts.onPartClick;
+    this.onPartHoverCb = opts.onPartHover;
     this.onFootprintClickCb = opts.onFootprintClick;
     this.onCalloutChangeCb = opts.onCalloutChange;
 
@@ -153,6 +168,39 @@ export class StageEngine {
     this.fillLight.position.set(-9, 8, -7);
     this.fillLight.visible = !this.lowPowerMode;
     this.scene.add(this.fillLight);
+
+    // Bidirectional highlight ring (highlights matching 3D part when hovering/tapping a schematic symbol)
+    this.highlightRingMat = new THREE.MeshBasicMaterial({ color: 0x2a9d8f, transparent: true, opacity: 0.9 });
+    this.highlightRing = new THREE.Mesh(new THREE.TorusGeometry(1.32, 0.08, 12, 32), this.highlightRingMat);
+    this.highlightRing.rotation.x = Math.PI / 2;
+    this.highlightRing.visible = false;
+    this.scene.add(this.highlightRing);
+  }
+
+  public setHighlightedPart(partId: string | null): void {
+    if (!this.scene || !this.highlightRing) return;
+    if (!partId) {
+      this.highlightRing.visible = false;
+      this.requestRender();
+      return;
+    }
+    let found: THREE.Object3D | null = null;
+    this.scene.traverse((obj) => {
+      if (!found && obj.visible && obj.userData?.partId === partId) {
+        found = obj;
+      }
+    });
+    if (!found) {
+      this.highlightRing.visible = false;
+      this.requestRender();
+      return;
+    }
+    const box = new THREE.Box3().setFromObject(found);
+    const center = new THREE.Vector3();
+    box.getCenter(center);
+    this.highlightRing.position.set(center.x, 0.2, center.z);
+    this.highlightRing.visible = true;
+    this.requestRender();
   }
 
   private initStudioEnvironment(): void {
@@ -202,6 +250,7 @@ export class StageEngine {
     }
     this.hoveredCalloutObj = null;
     this.pinnedCalloutObj = null;
+    if (this.highlightRing) this.highlightRing.visible = false;
     this.onCalloutChangeCb?.(null);
     const engine = this;
     this.activeModule = module;
@@ -215,7 +264,7 @@ export class StageEngine {
         return engine.lowPowerMode;
       }
     });
-    this.resetCamera();
+    this.fitToVisibleRect(false);
     this.requestRender();
   }
 
@@ -242,8 +291,149 @@ export class StageEngine {
   }
 
   public resetCamera(): void {
-    this.desiredTarget.set(0, 0.9, 0);
-    this.desiredSpherical = { radius: 8.6, theta: 0.0, phi: 0.86 };
+    this.fitToVisibleRect(true);
+    this.requestRender();
+  }
+
+  /**
+   * Sets the unobstructed stage insets (pixels occupied by HUD, floating buttons, or mobile bottom sheet)
+   * and smoothly fits the active 3D model's bounding box into the visible rectangle with comfortable padding.
+   */
+  public setVisibleInsets(insets: StageVisibleInsets, refit = true): void {
+    this.visibleInsets = { ...insets };
+    if (refit) {
+      this.fitToVisibleRect(true);
+    } else {
+      this.updateDesiredViewOffsetFromInsets();
+    }
+    this.requestRender();
+  }
+
+  private updateDesiredViewOffsetFromInsets(): { fullW: number; fullH: number; visW: number; visH: number } {
+    const fullW = Math.max(1, this.container.clientWidth || window.innerWidth);
+    const fullH = Math.max(1, this.container.clientHeight || window.innerHeight);
+    const left = Math.max(0, Math.min(fullW * 0.4, this.visibleInsets.left));
+    const right = Math.max(0, Math.min(fullW * 0.4, this.visibleInsets.right));
+    const top = Math.max(0, Math.min(fullH * 0.45, this.visibleInsets.top));
+    const bottom = Math.max(0, Math.min(fullH * 0.85, this.visibleInsets.bottom));
+
+    const visW = Math.max(80, fullW - left - right);
+    const visH = Math.max(80, fullH - top - bottom);
+    const visCenterX = left + visW / 2;
+    const visCenterY = top + visH / 2;
+
+    this.desiredViewOffset = {
+      x: (fullW / 2 - visCenterX) / fullW,
+      y: (fullH / 2 - visCenterY) / fullH
+    };
+    return { fullW, fullH, visW, visH };
+  }
+
+  private computeModelBoundingBox(): THREE.Box3 | null {
+    if (!this.scene) return null;
+    this.scene.updateMatrixWorld(true);
+
+    const partsBox = new THREE.Box3();
+    const fallbackBox = new THREE.Box3();
+    const tempBox = new THREE.Box3();
+
+    this.scene.traverse((obj) => {
+      if (!obj.visible) return;
+      if ((obj as THREE.Mesh).isMesh && !(obj as THREE.InstancedMesh).isInstancedMesh) {
+        // Ignore contact shadow planes and workbench tray when fitting the hero circuit parts
+        let isBase = false;
+        let curr: THREE.Object3D | null = obj;
+        while (curr) {
+          if (curr.name === 'workbench-base') {
+            isBase = true;
+            break;
+          }
+          curr = curr.parent;
+        }
+        const mesh = obj as THREE.Mesh;
+        if (mesh.geometry && mesh.geometry.type === 'PlaneGeometry' && mesh.renderOrder === 1) {
+          return;
+        }
+        tempBox.setFromObject(mesh);
+        if (!tempBox.isEmpty()) {
+          fallbackBox.union(tempBox);
+          if (!isBase) {
+            partsBox.union(tempBox);
+          }
+        }
+      }
+    });
+
+    if (!partsBox.isEmpty()) return partsBox;
+    if (!fallbackBox.isEmpty()) return fallbackBox;
+    return null;
+  }
+
+  /**
+   * Computes camera target and spherical distance so the entire 3D model bounding box fits
+   * inside the visible stage rectangle with comfortable padding (zero cropping in portrait or landscape).
+   */
+  public fitToVisibleRect(animate = true): void {
+    const { fullH, visW, visH } = this.updateDesiredViewOffsetFromInsets();
+    const box = this.computeModelBoundingBox();
+
+    const theta = 0.0;
+    const phi = 0.86;
+    const center = new THREE.Vector3(0, 0.9, 0);
+    let radius = 9.2;
+
+    if (box && this.camera) {
+      box.getCenter(center);
+
+      // Camera basis vectors for viewing direction (theta, phi)
+      const camDir = new THREE.Vector3(
+        Math.sin(phi) * Math.sin(theta),
+        Math.cos(phi),
+        Math.sin(phi) * Math.cos(theta)
+      ).normalize();
+      const worldUp = new THREE.Vector3(0, 1, 0);
+      const camRight = new THREE.Vector3().crossVectors(worldUp, camDir).normalize();
+      const camUp = new THREE.Vector3().crossVectors(camDir, camRight).normalize();
+
+      const min = box.min;
+      const max = box.max;
+      let halfW = 0;
+      let halfH = 0;
+      let halfDepth = 0;
+      const corner = new THREE.Vector3();
+      const rel = new THREE.Vector3();
+
+      for (let ix = 0; ix < 2; ix++) {
+        for (let iy = 0; iy < 2; iy++) {
+          for (let iz = 0; iz < 2; iz++) {
+            corner.set(ix ? max.x : min.x, iy ? max.y : min.y, iz ? max.z : min.z);
+            rel.subVectors(corner, center);
+            halfW = Math.max(halfW, Math.abs(rel.dot(camRight)));
+            halfH = Math.max(halfH, Math.abs(rel.dot(camUp)));
+            halfDepth = Math.max(halfDepth, Math.abs(rel.dot(camDir)));
+          }
+        }
+      }
+
+      const vFovRad = THREE.MathUtils.degToRad(this.camera.fov);
+      const tanHalfFov = Math.tan(vFovRad / 2);
+      const padding = 1.2; // Comfortable breathing room on all sides
+
+      const dVert = (halfH * padding) / (tanHalfFov * (visH / fullH)) + halfDepth * 0.85;
+      const dHoriz = (halfW * padding) / (tanHalfFov * (visW / fullH)) + halfDepth * 0.85;
+      radius = Math.max(5.2, Math.min(this.maxZoomRadius, Math.max(dVert, dHoriz)));
+    }
+
+    this.desiredTarget.copy(center);
+    this.desiredSpherical = { radius, theta, phi };
+
+    if (!animate || this.reducedMotion) {
+      this.target.copy(this.desiredTarget);
+      this.spherical = { ...this.desiredSpherical };
+      this.viewOffset = { ...this.desiredViewOffset };
+      this.syncCamera();
+      this.applyCameraViewOffset();
+    }
     this.requestRender();
   }
 
@@ -267,8 +457,11 @@ export class StageEngine {
    * (e.g., above a mobile bottom sheet, or centered after desktop dock resize).
    */
   public setViewOffset(normX: number, normY: number): void {
-    this.viewOffset = { x: normX, y: normY };
-    this.applyCameraViewOffset();
+    this.desiredViewOffset = { x: normX, y: normY };
+    if (this.reducedMotion) {
+      this.viewOffset = { ...this.desiredViewOffset };
+      this.applyCameraViewOffset();
+    }
     this.requestRender();
   }
 
@@ -341,17 +534,19 @@ export class StageEngine {
         this.desiredSpherical.radius = Math.max(4.8, this.desiredSpherical.radius - 7 * dt);
       }
       if (this.keys.has('-')) {
-        this.desiredSpherical.radius = Math.min(18, this.desiredSpherical.radius + 7 * dt);
+        this.desiredSpherical.radius = Math.min(this.maxZoomRadius, this.desiredSpherical.radius + 7 * dt);
       }
       this.clampTarget();
     }
 
-    const alpha = this.reducedMotion ? 1 : Math.min(1, dt * 9);
+    const alpha = this.reducedMotion ? 1 : Math.min(1, dt * 8.5);
     const prevDist =
       this.target.distanceToSquared(this.desiredTarget) +
       Math.abs(this.spherical.radius - this.desiredSpherical.radius) +
       Math.abs(this.spherical.theta - this.desiredSpherical.theta) +
-      Math.abs(this.spherical.phi - this.desiredSpherical.phi);
+      Math.abs(this.spherical.phi - this.desiredSpherical.phi) +
+      Math.abs(this.viewOffset.x - this.desiredViewOffset.x) +
+      Math.abs(this.viewOffset.y - this.desiredViewOffset.y);
 
     if (prevDist < 0.0002 && this.keys.size === 0) {
       return false;
@@ -361,7 +556,10 @@ export class StageEngine {
     this.spherical.radius += (this.desiredSpherical.radius - this.spherical.radius) * alpha;
     this.spherical.theta += (this.desiredSpherical.theta - this.spherical.theta) * alpha;
     this.spherical.phi += (this.desiredSpherical.phi - this.spherical.phi) * alpha;
+    this.viewOffset.x += (this.desiredViewOffset.x - this.viewOffset.x) * alpha;
+    this.viewOffset.y += (this.desiredViewOffset.y - this.viewOffset.y) * alpha;
     this.syncCamera();
+    this.applyCameraViewOffset();
     return true;
   }
 
@@ -387,7 +585,7 @@ export class StageEngine {
     const h = Math.max(1, this.container.clientHeight || window.innerHeight);
     this.camera.aspect = w / h;
     this.renderer.setSize(w, h);
-    this.applyCameraViewOffset();
+    this.fitToVisibleRect(true);
     this.requestRender();
   };
 
@@ -468,11 +666,14 @@ export class StageEngine {
       y,
       pinned: Boolean(this.pinnedCalloutObj)
     });
+    const hoveredPartId = typeof activeObj.userData?.partId === 'string' ? activeObj.userData.partId : null;
+    this.onPartHoverCb?.(hoveredPartId);
   }
 
   private onPointerLeave = (): void => {
     this.hoveredCalloutObj = null;
     if (this.renderer) this.renderer.domElement.style.cursor = 'grab';
+    this.onPartHoverCb?.(null);
     this.emitActiveCallout();
   };
 
@@ -579,7 +780,7 @@ export class StageEngine {
 
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault();
-    this.desiredSpherical.radius = Math.max(4.8, Math.min(18, this.desiredSpherical.radius + e.deltaY * 0.01));
+    this.desiredSpherical.radius = Math.max(4.8, Math.min(this.maxZoomRadius, this.desiredSpherical.radius + e.deltaY * 0.01));
     this.requestRender();
   };
 
@@ -600,7 +801,7 @@ export class StageEngine {
       );
       const delta = this.pinchDist - dist;
       this.pinchDist = dist;
-      this.desiredSpherical.radius = Math.max(4.8, Math.min(18, this.desiredSpherical.radius + delta * 0.03));
+      this.desiredSpherical.radius = Math.max(4.8, Math.min(this.maxZoomRadius, this.desiredSpherical.radius + delta * 0.03));
       this.requestRender();
     }
   };
@@ -695,6 +896,10 @@ export class StageEngine {
       dom.removeEventListener('touchmove', this.onTouchMove);
     }
 
+    this.highlightRing?.geometry.dispose();
+    this.highlightRingMat?.dispose();
+    this.highlightRing = null;
+    this.highlightRingMat = null;
     this.envRenderTarget?.dispose();
     this.envRenderTarget = null;
     this.renderer?.dispose();

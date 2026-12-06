@@ -1366,3 +1366,477 @@ kbd {
   padding: 2px 8px;
   white-space: nowrap;
 }
+
+/* MOBILE STAGE FLOATING ACTION BUTTONS, COMPACT HUD DOT & DRAWER ELEMENTS */
+.stage-fab-group,
+.drawer-backdrop,
+.drawer-mobile-head,
+.drawer-mobile-nav {
+  display: none;
+}
+
+.hud-status-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hud-status-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.hud-status-dot.safe {
+  background: #2a9d8f;
+  box-shadow: 0 0 0 2px rgba(42, 157, 143, 0.25);
+}
+
+.hud-status-dot.open {
+  background: #a89f94;
+}
+
+.hud-status-dot.fault {
+  background: #e05a47;
+  box-shadow: 0 0 0 2px rgba(224, 90, 71, 0.3);
+}
+
+.hud-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.sheet-sticky-controls {
+  margin-bottom: 10px;
+}
+
+/* MOBILE LAYOUT (<= 768px) */
+@media (max-width: 768px) {
+  /* 1) Slim single-row header: hamburger, logo, language select; nav links live in drawer */
+  .topbar {
+    height: 48px;
+    padding: 0 10px;
+    gap: 8px;
+  }
+
+  .topbar-nav,
+  #btn-view-toggle,
+  #btn-reset-cam {
+    display: none !important;
+  }
+
+  .brand {
+    font-size: 16px;
+    gap: 6px;
+  }
+
+  .brand-mark {
+    width: 24px;
+    height: 24px;
+    font-size: 13px;
+  }
+
+  #btn-sidebar {
+    min-width: 40px;
+    min-height: 36px;
+    padding: 4px 8px;
+  }
+
+  /* Right-edge floating icon-only 44px buttons on 3D stage */
+  .stage-fab-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 20;
+  }
+
+  .stage-fab-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    border: 1.5px solid var(--border-warm);
+    background: var(--bg-panel);
+    color: var(--text-main);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 12px rgba(35, 30, 27, 0.14);
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .stage-fab-btn[aria-pressed='true'] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  /* 2) Compact single-line HUD with coloured status dot — never overflows screen */
+  .telemetry-pill {
+    top: 10px;
+    left: 10px;
+    right: 62px;
+    transform: none;
+    width: fit-content;
+    max-width: calc(100% - 72px);
+    padding: 5px 10px;
+    gap: 8px;
+    font-size: 11px;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .telemetry-pill .hud-label,
+  .telemetry-pill .hud-status-text {
+    display: none;
+  }
+
+  /* 3) Bottom sheet Peek / Half (default) / Full (keeps live 3D scene preview visible above) */
+  .right-panel:not(.full-page)[data-snap='peek'] {
+    height: 72px;
+  }
+
+  .right-panel:not(.full-page)[data-snap='half'] {
+    height: 48%;
+  }
+
+  .right-panel:not(.full-page)[data-snap='full'] {
+    height: 74%;
+  }
+
+  .right-panel:not(.full-page) .overlay-topbar {
+    padding: 6px 12px 8px;
+    margin-bottom: 0;
+  }
+
+  .right-panel:not(.full-page) .overlay-body {
+    padding: 0 12px 18px;
+  }
+
+  /* Sticky active controls pinned at the top of the sheet while tabs & text scroll below */
+  .sheet-sticky-controls {
+    position: sticky;
+    top: 0;
+    z-index: 12;
+    background: var(--bg-card);
+    padding: 8px 0 6px;
+    margin: 0 0 8px;
+    border-bottom: 1.5px solid var(--border-warm);
+  }
+
+  .sheet-sticky-controls .controls-bar {
+    margin: 0;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  /* 4) Drawer renders ABOVE bottom sheet with close button & tap-outside backdrop */
+  .drawer-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: rgba(35, 30, 27, 0.42);
+    backdrop-filter: blur(2px);
+    z-index: 40;
+  }
+
+  .drawer-backdrop[hidden] {
+    display: none;
+  }
+
+  .sidebar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(300px, 84vw);
+    z-index: 45;
+    box-shadow: 8px 0 28px rgba(35, 30, 27, 0.24);
+  }
+
+  .drawer-mobile-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 8px;
+    border-bottom: 1.5px solid var(--border-warm);
+    font-size: 14px;
+  }
+
+  .drawer-close-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border-warm);
+    background: var(--bg-muted);
+    color: var(--text-main);
+    font-size: 16px;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .drawer-mobile-nav {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+    padding-bottom: 10px;
+    border-bottom: 1.5px solid var(--border-warm);
+  }
+
+  .drawer-nav-btn {
+    border: 1.5px solid var(--border-warm);
+    background: #fffaf2;
+    color: var(--text-secondary);
+    border-radius: 9px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .drawer-nav-btn[aria-current='page'] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* 5) Mode pills in one horizontally scrollable row + reduced lesson title size */
+  .practice-mode-bar {
+    display: flex;
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+    padding-bottom: 2px;
+  }
+
+  .practice-mode-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .practice-mode-bar .btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  .overlay-topbar-title {
+    font-size: 13px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .snap-btn {
+    padding: 4px 6px;
+    font-size: 10.5px;
+  }
+}
+
+/* 2D SCHEMATIC VIEW & SMOOTH 3D <-> SCHEMATIC CROSSFADE */
+.stage-canvas {
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.stage-canvas.view-hidden {
+  opacity: 0;
+  transform: scale(0.985);
+  pointer-events: none;
+}
+
+.stage-schematic {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 52px 16px 16px;
+  background: var(--bg-cream);
+  opacity: 0;
+  transform: scale(1.015);
+  pointer-events: none;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.stage-schematic.view-active {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+.schematic-viewport {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+}
+
+.schematic-svg {
+  width: 100%;
+  height: 100%;
+  max-width: 760px;
+  max-height: 480px;
+  background: #fffdf8;
+  border: 2px solid var(--border-warm);
+  border-radius: 16px;
+  box-shadow: var(--shadow-soft);
+}
+
+.sch-part {
+  cursor: pointer;
+  outline: none;
+}
+
+.sch-hit-box {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 2;
+  transition: fill 0.14s ease, stroke 0.14s ease;
+}
+
+.sch-part:hover .sch-hit-box,
+.sch-part:focus-visible .sch-hit-box,
+.sch-part.highlighted .sch-hit-box {
+  fill: rgba(42, 157, 143, 0.12);
+  stroke: #2a9d8f;
+}
+
+.sch-label {
+  font-size: 11px;
+  font-weight: 800;
+  fill: #231e1b;
+  font-family: var(--font-ui);
+}
+
+.sch-value {
+  font-size: 11.5px;
+  font-weight: 700;
+  fill: #5a5047;
+  font-family: var(--font-mono);
+}
+
+.sch-pol {
+  font-size: 13px;
+  font-weight: 800;
+  font-family: var(--font-mono);
+}
+
+.sch-motor-m {
+  font-size: 18px;
+  font-weight: 800;
+  font-family: var(--font-ui);
+}
+
+.sch-junction {
+  fill: #231e1b;
+}
+
+.sch-current-dot {
+  fill: #ffbe0b;
+  stroke: #c96a00;
+  stroke-width: 1;
+}
+
+.sch-fault-badge {
+  font-size: 9.5px;
+  font-weight: 900;
+  fill: #d62828;
+  font-family: var(--font-mono);
+}
+
+.sch-status-footer {
+  font-size: 11.5px;
+  font-weight: 700;
+  fill: #4a423b;
+  font-family: var(--font-mono);
+}
+
+.sch-fault-footer {
+  font-size: 11.5px;
+  font-weight: 800;
+  fill: #c93326;
+  font-family: var(--font-ui);
+}
+
+.schematic-zoom-bar {
+  position: absolute;
+  left: 12px;
+  bottom: 14px;
+  display: flex;
+  gap: 6px;
+  z-index: 18;
+}
+
+.sch-zoom-btn {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-warm);
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: 800;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(35, 30, 27, 0.1);
+}
+
+.sch-zoom-btn:hover {
+  background: var(--bg-muted);
+}
+
+.schematic-empty-card {
+  max-width: 360px;
+  background: var(--bg-card);
+  border: 2px dashed var(--border-strong);
+  border-radius: 16px;
+  padding: 20px 24px;
+  text-align: center;
+  box-shadow: var(--shadow-soft);
+}
+
+.schematic-empty-card h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.schematic-empty-card p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+@media (max-width: 768px) {
+  .stage-schematic {
+    padding: 48px 58px 48vh 10px;
+  }
+
+  .schematic-zoom-bar {
+    left: 10px;
+    top: 48px;
+    bottom: auto;
+    flex-direction: column;
+  }
+}

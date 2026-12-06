@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <rect width="1200" height="630" fill="#f8f1e6"/>
+  <rect x="70" y="70" width="1060" height="490" rx="34" fill="#fffdf8" stroke="#e2d5c1" stroke-width="4"/>
+  <text x="130" y="255" font-family="sans-serif" font-size="84" font-weight="800" fill="#2b2623">Elenic</text>
+  <text x="130" y="330" font-family="sans-serif" font-size="32" font-weight="600" fill="#5c534b">Interactive 3D Electronics Learning Workbench</text>
+  <text x="130" y="385" font-family="monospace" font-size="22" fill="#7c7166">7 Chapters • Procedural Three.js • Pure TypeScript Simulator</text>
+  <circle cx="150" cy="460" r="13" fill="#e05a47"/>
+  <circle cx="190" cy="460" r="13" fill="#d98a2b"/>
+  <circle cx="230" cy="460" r="13" fill="#2a9d8f"/>
+  <circle cx="270" cy="460" r="13" fill="#3d70b2"/>
+  <circle cx="310" cy="460" r="13" fill="#7b52ab"/>
+  <circle cx="350" cy="460" r="13" fill="#00878f"/>
+  <circle cx="390" cy="460" r="13" fill="#0077b6"/>
+</svg>

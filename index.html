@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Elenic — Interactive 3D Electronics Learning Workbench</title>
+  <meta name="description" content="Learn electronics by doing in interactive 3D. Manipulate circuits, wire components, run live simulations, and watch current flow in real time." />
+  <meta name="theme-color" content="#f8f1e6" />
+
+  <!-- Open Graph / Social -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Elenic — Learn Electronics in Interactive 3D" />
+  <meta property="og:description" content="A free, browser-based 3D toy workbench that teaches electronics to complete beginners by doing instead of reading static text." />
+  <meta property="og:image" content="/og-image.svg" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <!-- Favicon & PWA -->
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+
+  <!-- Rounded sans-serif for UI + Monospace + Sinhala/Tamil script support -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+Sinhala:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <noscript>
+    <div class="fallback-card" role="alert">
+      <h1>JavaScript Required — Elenic 3D Workbench</h1>
+      <p>Elenic is an interactive 3D electronics learning app. Please enable JavaScript in your browser to manipulate circuits, flip switches, and run live simulations.</p>
+    </div>
+  </noscript>
+
+  <!-- Server-visible / prerendered semantic HTML for SEO (hydrated & enhanced by vanilla TS app) -->
+  <div id="app">
+    <!--PRERENDER_OUTLET-->
+    <main class="seo-bootstrap" aria-label="Elenic Electronics Learning Curriculum">
+      <h1>Elenic — Interactive 3D Electronics Learning Workbench</h1>
+      <p>Learn electronics by doing across 7 chapters: Electricity Basics, Passive Components, Active &amp; Logic Circuits, Sensors &amp; Actuators, Capstone Projects, Arduino Uno &amp; Robotics, and ESP32 Wi-Fi &amp; IoT Systems.</p>
+    </main>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
